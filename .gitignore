@@ -1,0 +1,11 @@
+# Secrets
+.env
+backend/.env
+
+# Dependencies
+backend/node_modules/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+*.log
