@@ -1,6 +1,5 @@
-// D:\Modern Analyst Society\Trade Bot MAS\frontend\js\toast.js
 /**
- * Simple toast notifications for MAS Bot Client.
+ * Simple toast notifications for MAS VIP Verifier.
  * Usage: PthToast.show('Pesan', 'error' | 'success' | 'info')
  */
 (function (global) {

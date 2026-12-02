@@ -1,0 +1,9 @@
+{
+  "name": "trade-bot-pth",
+  "private": true,
+  "description": "MAS Bot Client — root scripts",
+  "scripts": {
+    "start": "npm --prefix backend start",
+    "install:backend": "npm --prefix backend install"
+  }
+}

@@ -36,7 +36,7 @@ const CLEAR_VIP_COOKIE_OPTS = {
 function discordLogin(req, res) {
   if (!discordService.isOAuthConfigured()) {
     logError('VIP_OAUTH', 'Discord OAuth2 belum dikonfigurasi di .env');
-    return res.redirect('/vip-verify.html?error=not_configured');
+    return res.redirect('/?error=not_configured');
   }
 
   const state = crypto.randomBytes(24).toString('hex');
@@ -47,7 +47,7 @@ function discordLogin(req, res) {
     return res.redirect(authUrl);
   } catch (err) {
     logError('VIP_OAUTH', err.message);
-    return res.redirect('/vip-verify.html?error=oauth_failed');
+    return res.redirect('/?error=oauth_failed');
   }
 }
 
@@ -59,7 +59,7 @@ async function discordCallback(req, res) {
 
   if (error) {
     logWarn('VIP_OAUTH', `Discord OAuth dibatalkan atau ditolak: ${String(error)}`);
-    return res.redirect('/vip-verify.html?error=oauth_cancelled');
+    return res.redirect('/?error=oauth_cancelled');
   }
 
   const stateValid =
@@ -71,7 +71,7 @@ async function discordCallback(req, res) {
 
   if (!code || typeof code !== 'string' || !stateValid) {
     logWarn('VIP_OAUTH', 'Callback Discord OAuth tidak valid (state mismatch atau code kosong)');
-    return res.redirect('/vip-verify.html?error=invalid_state');
+    return res.redirect('/?error=invalid_state');
   }
 
   try {
@@ -96,10 +96,10 @@ async function discordCallback(req, res) {
     }
 
     logInfo('VIP_OAUTH', `Discord OAuth sukses: ${discordUser.username} (${discordUser.id})`);
-    return res.redirect('/vip-verify.html');
+    return res.redirect('/');
   } catch (err) {
     logError('VIP_OAUTH', `Gagal memproses callback Discord OAuth: ${err.message}`);
-    return res.redirect('/vip-verify.html?error=oauth_failed');
+    return res.redirect('/?error=oauth_failed');
   }
 }
 
@@ -202,7 +202,6 @@ async function verifyValetaxVip(req, res) {
     if (!valetaxResult.found) {
       logWarn('VIP_VERIFY', `Email tidak ditemukan di IB Valetax: ${emailNorm} (discord_id: ${discordUser.id})`);
       await audit(req, {
-        id_user: null,
         action: 'VALETAX_VIP_NOT_FOUND',
         description: `Verifikasi VIP ditolak (email tidak terdaftar di IB Valetax): ${emailNorm} | Discord: ${discordUser.username} (${discordUser.id})`
       });
@@ -278,7 +277,6 @@ async function verifyValetaxVip(req, res) {
       `Verifikasi MAS VIP berhasil: ${emailNorm} -> Discord ${discordUser.username} (${discordUser.id})`
     );
     await audit(req, {
-      id_user: null,
       action: 'VALETAX_VIP_CLAIMED',
       description: `Role MAS VIP diberikan untuk email ${emailNorm} -> Discord ${discordUser.username} (${discordUser.id})`
     });

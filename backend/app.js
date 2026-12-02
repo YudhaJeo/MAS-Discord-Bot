@@ -1,29 +1,40 @@
 const express = require('express');
+const cookieParser = require('cookie-parser');
 const path = require('path');
 const fs = require('fs');
+const { securityHeaders } = require('./middleware/security');
 const { logError, logInfo } = require('./lib/logger');
+const vipRoutes = require('./routes/vip.routes');
 
 const app = express();
 
 app.set('trust proxy', 1);
 app.use(securityHeaders());
+app.use(cookieParser());
 app.use(express.json({ limit: '20kb' }));
 
-// Static files live in repo-root /frontend (not frontend/public)
+// Static files live in repo-root /frontend
 const frontendDir = path.join(__dirname, '..', 'frontend');
-if (!fs.existsSync(path.join(frontendDir, 'login.html'))) {
-  logError('STATIC', `Frontend tidak ditemukan di: ${frontendDir}`);
+const vipPagePath = path.join(frontendDir, 'vip-verify.html');
+if (!fs.existsSync(vipPagePath)) {
+  logError('STATIC', `Frontend tidak ditemukan di: ${vipPagePath}`);
 } else {
   logInfo('STATIC', `Serving frontend from ${frontendDir}`);
 }
 app.use(express.static(frontendDir));
 
+app.get('/api/health', (req, res) => {
+  res.json({ ok: true, service: 'mas-vip-verify' });
+});
+
+app.use('/api/vip', vipRoutes);
+
 app.get('/', (req, res) => {
-  res.redirect('/login.html');
+  res.sendFile(vipPagePath);
 });
 
 app.get('/vip', (req, res) => {
-  res.redirect('/vip-verify.html');
+  res.redirect('/');
 });
 
 app.use((req, res) => res.status(404).json({ error: 'Not found' }));
