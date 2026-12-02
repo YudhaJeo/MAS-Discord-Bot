@@ -1,6 +1,5 @@
 # Secrets
 .env
-backend/.env
 
 # Dependencies
 backend/node_modules/
