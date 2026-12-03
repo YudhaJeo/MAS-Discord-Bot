@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="id">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Login Superadmin — Modern Analyst Society</title>
+
+  <link rel="icon" type="image/png" href="/assets/logo.png">
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link
+    href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&family=JetBrains+Mono:wght@400;700&family=Manrope:wght@400;600;700&display=swap"
+    rel="stylesheet">
+
+  <link rel="stylesheet" href="/css/theme.css">
+
+  <style>
+    .admin-login-shell {
+      max-width: 430px;
+      margin: 0 auto;
+      padding: 40px 20px 64px;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+    }
+
+    .text-left {
+      text-align: left;
+    }
+
+    .admin-alert-error {
+      padding: 11px 13px;
+      border-radius: var(--radius-sm);
+      font-size: 13px;
+      line-height: 1.5;
+      text-align: left;
+      background: rgba(226, 104, 92, 0.12);
+      border: 1px solid rgba(226, 104, 92, 0.4);
+      color: #f6b2ab;
+    }
+
+    .back-link {
+      display: inline-block;
+      margin-top: 18px;
+      font-size: 12.5px;
+      color: var(--text-muted);
+      text-decoration: none;
+    }
+
+    .back-link:hover {
+      color: var(--gold-bright);
+    }
+  </style>
+</head>
+
+<body>
+  <div class="bg-orbs" aria-hidden="true"></div>
+  <div class="bg-watermark" aria-hidden="true">
+    <img src="/assets/logo.png" alt="">
+  </div>
+
+  <div class="page">
+    <div class="admin-login-shell">
+      <div class="panel pad-lg w-full text-center">
+        <img class="brand-logo" src="/assets/logo.png" alt="Modern Analyst Society" width="64" height="64">
+        <p class="eyebrow">Modern Analyst Society</p>
+        <h1 style="margin:6px 0 6px;font-size:1.85rem;">Superadmin Login</h1>
+        <p class="muted mb-4">
+          Masukkan password superadmin untuk mengakses Dashboard VIP &amp; Log Riwayat. Sesi berlaku selama 24 jam.
+        </p>
+
+        <div class="gold-rule mb-4"></div>
+
+        <form id="adminLoginForm" class="stack-md text-left">
+          <div>
+            <label class="field-label" for="adminPasswordInput">Password Superadmin</label>
+            <input
+              type="password"
+              id="adminPasswordInput"
+              class="field"
+              placeholder="Masukkan password superadmin"
+              required
+              autocomplete="current-password">
+          </div>
+
+          <div id="adminLoginError" class="admin-alert-error hidden"></div>
+
+          <button id="adminLoginBtn" type="submit" class="btn btn-gold w-full">
+            Masuk Dashboard Superadmin
+          </button>
+        </form>
+
+        <a href="/" class="back-link">&larr; Kembali ke Halaman Verifikasi VIP</a>
+      </div>
+    </div>
+  </div>
+
+  <script src="/js/toast.js"></script>
+  <script src="/js/admin-login.js"></script>
+</body>
+
+</html>

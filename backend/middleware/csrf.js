@@ -3,13 +3,13 @@ const { isProd } = require('../config');
 
 const CSRF_COOKIE = 'csrf_token';
 
-function issueCsrfCookie(res) {
+function issueCsrfCookie(res, maxAgeMs = 30 * 60 * 1000) {
   const token = crypto.randomBytes(24).toString('hex');
   res.cookie(CSRF_COOKIE, token, {
     httpOnly: false,
     sameSite: 'lax',
     secure: isProd,
-    maxAge: 30 * 60 * 1000
+    maxAge: maxAgeMs
   });
   return token;
 }

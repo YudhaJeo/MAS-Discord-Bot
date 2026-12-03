@@ -1,0 +1,465 @@
+<!DOCTYPE html>
+<html lang="id">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Superadmin Dashboard — Modern Analyst Society</title>
+
+  <link rel="icon" type="image/png" href="/assets/logo.png">
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link
+    href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&family=JetBrains+Mono:wght@400;700&family=Manrope:wght@400;600;700&display=swap"
+    rel="stylesheet">
+
+  <link rel="stylesheet" href="/css/theme.css">
+
+  <style>
+    .admin-shell {
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 28px 20px 64px;
+      min-height: 100vh;
+    }
+
+    .admin-topbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: 20px;
+    }
+
+    .admin-brand {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .admin-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .session-pill {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--gold-bright);
+      background: rgba(201, 162, 39, 0.12);
+      border: 1px solid rgba(201, 162, 39, 0.35);
+      border-radius: 999px;
+      padding: 6px 12px;
+    }
+
+    .tab-bar {
+      display: flex;
+      gap: 10px;
+      margin-bottom: 18px;
+      flex-wrap: wrap;
+    }
+
+    .tab-btn {
+      padding: 10px 18px;
+      border-radius: var(--radius-sm);
+      background: rgba(0, 0, 0, 0.35);
+      border: 1px solid rgba(201, 162, 39, 0.25);
+      color: var(--text-muted);
+      font-family: var(--font-body);
+      font-weight: 700;
+      font-size: 13.5px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .tab-btn:hover {
+      border-color: var(--gold);
+      color: var(--text);
+    }
+
+    .tab-btn.active {
+      background: linear-gradient(135deg, rgba(201, 162, 39, 0.28), rgba(138, 106, 31, 0.22));
+      border-color: var(--gold);
+      color: var(--gold-bright);
+    }
+
+    .section-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+
+    .filter-grid {
+      display: grid;
+      grid-template-columns: 2fr 1.2fr 1.1fr 1.3fr auto;
+      gap: 10px;
+      align-items: end;
+      margin-bottom: 14px;
+    }
+
+    .date-custom-row {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      align-items: end;
+      margin-bottom: 14px;
+      padding: 10px 12px;
+      border-radius: var(--radius-sm);
+      background: rgba(0, 0, 0, 0.25);
+      border: 1px solid rgba(201, 162, 39, 0.2);
+    }
+
+    @media (max-width: 960px) {
+      .filter-grid {
+        grid-template-columns: 1fr 1fr;
+      }
+    }
+
+    @media (max-width: 600px) {
+      .filter-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .admin-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+      text-align: left;
+    }
+
+    .admin-table th {
+      padding: 10px 12px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--gold-bright);
+      border-bottom: 1px solid rgba(201, 162, 39, 0.28);
+      white-space: nowrap;
+    }
+
+    .admin-table td {
+      padding: 10px 12px;
+      border-bottom: 1px solid rgba(201, 162, 39, 0.12);
+      color: var(--text);
+      vertical-align: middle;
+    }
+
+    .admin-table tbody tr:hover {
+      background: rgba(201, 162, 39, 0.05);
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+
+    .badge-joined {
+      background: rgba(78, 194, 127, 0.14);
+      border: 1px solid rgba(78, 194, 127, 0.45);
+      color: #9ae6b9;
+    }
+
+    .badge-revoked {
+      background: rgba(226, 104, 92, 0.14);
+      border: 1px solid rgba(226, 104, 92, 0.45);
+      color: #f6b2ab;
+    }
+
+    .badge-recovered {
+      background: rgba(201, 162, 39, 0.18);
+      border: 1px solid rgba(201, 162, 39, 0.5);
+      color: var(--gold-bright);
+    }
+
+    .badge-neutral {
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      color: var(--text-muted);
+    }
+
+    .btn-sm {
+      padding: 6px 11px;
+      font-size: 12px;
+    }
+
+    .modal-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 90;
+      background: rgba(6, 5, 3, 0.78);
+      backdrop-filter: blur(4px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+
+    .modal-overlay.hidden {
+      display: none;
+    }
+
+    .modal-card {
+      width: 100%;
+      max-width: 460px;
+      background: var(--panel-solid);
+      border: 1px solid rgba(226, 104, 92, 0.45);
+      border-radius: var(--radius-md);
+      padding: 24px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.85);
+    }
+
+    .modal-summary {
+      background: rgba(0, 0, 0, 0.35);
+      border: 1px solid rgba(201, 162, 39, 0.22);
+      border-radius: var(--radius-sm);
+      padding: 10px 12px;
+      font-size: 12.5px;
+      margin: 12px 0;
+    }
+
+    .modal-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 10px;
+      margin-top: 16px;
+    }
+
+    .desc-cell {
+      max-width: 280px;
+      font-size: 12px;
+      color: var(--text-muted);
+      line-height: 1.45;
+    }
+
+    select.field option {
+      background: var(--panel-solid);
+      color: var(--text);
+    }
+  </style>
+</head>
+
+<body>
+  <div class="bg-orbs" aria-hidden="true"></div>
+  <div class="bg-watermark" aria-hidden="true">
+    <img src="/assets/logo.png" alt="">
+  </div>
+
+  <div class="page">
+    <div class="admin-shell">
+      <div class="panel pad-lg">
+        <div class="admin-topbar">
+          <div class="admin-brand">
+            <img class="brand-logo-sm" src="/assets/logo.png" alt="MAS" width="44" height="44">
+            <div>
+              <p class="eyebrow" style="margin:0;">Modern Analyst Society</p>
+              <h1 style="margin:2px 0 0;font-size:1.55rem;">Dashboard Superadmin VIP</h1>
+            </div>
+          </div>
+
+          <div class="admin-actions">
+            <span id="adminSessionExpiry" class="session-pill">Sesi aktif</span>
+            <a href="/" class="btn btn-ghost btn-sm">Halaman Verifikasi</a>
+            <button id="adminLogoutBtn" type="button" class="btn btn-ghost btn-sm">Logout</button>
+          </div>
+        </div>
+
+        <div class="gold-rule mb-4"></div>
+
+        <div class="tab-bar" role="tablist">
+          <button id="tabBtnMembers" type="button" class="tab-btn active" role="tab" aria-selected="true">
+            Data Member VIP
+          </button>
+          <button id="tabBtnLogs" type="button" class="tab-btn" role="tab" aria-selected="false">
+            Log &amp; Riwayat
+          </button>
+        </div>
+
+        <!-- TAB 1: Data Member VIP (tb_valetax_vip) -->
+        <section id="tabPanelMembers">
+          <div class="section-toolbar">
+            <div>
+              <h2 style="margin:0;font-size:1.15rem;">Member VIP Aktif (<span id="membersTotalCount">0</span>)</h2>
+              <p class="muted" style="margin:4px 0 0;">
+                Daftar user yang saat ini terverifikasi dan memiliki role MAS VIP. Penghapusan akan mencabut role Discord.
+              </p>
+            </div>
+            <button id="refreshMembersBtn" type="button" class="btn btn-ghost btn-sm">Refresh Data</button>
+          </div>
+
+          <div class="overflow-x">
+            <table class="admin-table">
+              <thead>
+                <tr>
+                  <th>ID</th>
+                  <th>Email</th>
+                  <th>No. Telepon</th>
+                  <th>ID Trading Account</th>
+                  <th>Discord ID</th>
+                  <th>Tanggal Verifikasi</th>
+                  <th>Aksi</th>
+                </tr>
+              </thead>
+              <tbody id="membersTableBody">
+                <tr>
+                  <td colspan="7" class="muted text-center">Memuat data member VIP...</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- TAB 2: Log & Riwayat (tb_vip_audit_logs) -->
+        <section id="tabPanelLogs" class="hidden">
+          <div class="section-toolbar">
+            <div>
+              <h2 style="margin:0;font-size:1.15rem;">Log &amp; Riwayat Aktivitas (<span id="logsTotalCount">0</span>)</h2>
+              <p class="muted" style="margin:4px 0 0;">
+                Riwayat member masuk, pencabutan manual admin, pencabutan otomatis inaktif 14 hari, dan pemulihan (recover).
+              </p>
+            </div>
+            <button id="refreshLogsBtn" type="button" class="btn btn-ghost btn-sm">Refresh Log</button>
+          </div>
+
+          <div class="filter-grid">
+            <div>
+              <label class="field-label" for="logSearchInput">Pencarian (Email / Discord ID / No. Telp / ID Trading)</label>
+              <input
+                type="text"
+                id="logSearchInput"
+                class="field"
+                placeholder="Cari email, user ID Discord, no. telepon, atau trading ID...">
+            </div>
+
+            <div>
+              <label class="field-label" for="logDatePresetSelect">Filter Tanggal</label>
+              <select id="logDatePresetSelect" class="field">
+                <option value="all">Semua Tanggal</option>
+                <option value="today">Hari Ini</option>
+                <option value="7d">7 Hari Terakhir</option>
+                <option value="30d">30 Hari Terakhir</option>
+                <option value="custom">Pilih Rentang Tanggal</option>
+              </select>
+            </div>
+
+            <div>
+              <label class="field-label" for="logEventTypeSelect">Filter Jenis</label>
+              <select id="logEventTypeSelect" class="field">
+                <option value="all">Semua Jenis</option>
+                <option value="joined">Masuk (joined)</option>
+                <option value="revoked">Keluar / Dicabut (revoked)</option>
+                <option value="recovered">Dipulihkan (recovered)</option>
+              </select>
+            </div>
+
+            <div>
+              <label class="field-label" for="logReasonSelect">Alasan Pencabutan Role</label>
+              <select id="logReasonSelect" class="field">
+                <option value="all">Semua Alasan</option>
+                <option value="admin_manual">Dicabut Admin (admin_manual)</option>
+                <option value="system_inactive_14d">Inaktif 14 Hari (system_inactive_14d)</option>
+                <option value="none">Tidak Ada (none)</option>
+              </select>
+            </div>
+
+            <div style="display:flex;gap:8px;">
+              <button id="resetLogFiltersBtn" type="button" class="btn btn-ghost btn-sm">Reset</button>
+            </div>
+          </div>
+
+          <div id="customDateRangeRow" class="date-custom-row hidden">
+            <div>
+              <label class="field-label" for="logDateFromInput">Dari Tanggal</label>
+              <input type="date" id="logDateFromInput" class="field">
+            </div>
+            <div>
+              <label class="field-label" for="logDateToInput">Sampai Tanggal</label>
+              <input type="date" id="logDateToInput" class="field">
+            </div>
+            <button id="applyCustomDateBtn" type="button" class="btn btn-gold btn-sm">Terapkan</button>
+          </div>
+
+          <div class="overflow-x">
+            <table class="admin-table">
+              <thead>
+                <tr>
+                  <th>Waktu</th>
+                  <th>Jenis</th>
+                  <th>Alasan Pencabutan</th>
+                  <th>Email</th>
+                  <th>No. Telepon</th>
+                  <th>ID Trading</th>
+                  <th>Discord ID</th>
+                  <th>Keterangan</th>
+                  <th>Aksi</th>
+                </tr>
+              </thead>
+              <tbody id="logsTableBody">
+                <tr>
+                  <td colspan="9" class="muted text-center">Memuat log aktivitas...</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Konfirmasi Hapus Member (wajib ketik email) -->
+  <div id="deleteConfirmModal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="deleteModalTitle">
+    <div class="modal-card">
+      <h3 id="deleteModalTitle" style="margin:0 0 6px;color:#f6b2ab;">Konfirmasi Hapus Member VIP</h3>
+      <p class="muted" style="margin:0;line-height:1.5;">
+        Tindakan ini akan menghapus data member dari database dan mencabut role <strong>MAS VIP</strong> di server Discord.
+      </p>
+
+      <div class="modal-summary">
+        <div><span class="text-dim">Email:</span> <strong id="modalTargetEmail" class="mono">-</strong></div>
+        <div><span class="text-dim">ID Trading:</span> <span id="modalTargetTradingId" class="mono">-</span></div>
+        <div><span class="text-dim">Discord ID:</span> <span id="modalTargetDiscordId" class="mono">-</span></div>
+      </div>
+
+      <div>
+        <label class="field-label" for="deleteConfirmEmailInput">
+          Ketikkan ulang email member di atas untuk konfirmasi penghapusan:
+        </label>
+        <input
+          type="email"
+          id="deleteConfirmEmailInput"
+          class="field"
+          placeholder="ketik email member..."
+          autocomplete="off"
+          spellcheck="false">
+      </div>
+
+      <div id="deleteModalError" class="muted text-err hidden" style="margin-top:8px;"></div>
+
+      <div class="modal-actions">
+        <button id="cancelDeleteBtn" type="button" class="btn btn-ghost btn-sm">Batal</button>
+        <button id="confirmDeleteBtn" type="button" class="btn btn-danger-solid btn-sm" disabled>
+          Hapus &amp; Cabut Role VIP
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/js/toast.js"></script>
+  <script src="/js/admin.js"></script>
+</body>
+
+</html>

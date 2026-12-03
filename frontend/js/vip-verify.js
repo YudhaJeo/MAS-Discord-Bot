@@ -26,6 +26,7 @@
 
   const verifyForm = document.getElementById('vipVerifyForm');
   const emailInput = document.getElementById('valetaxEmailInput');
+  const tradingAccountInput = document.getElementById('tradingAccountInput');
   const phoneInput = document.getElementById('phoneNumberInput');
   const submitBtn = document.getElementById('vipSubmitBtn');
 
@@ -33,6 +34,7 @@
   const successDiscordUserEl = document.getElementById('successDiscordUser');
   const successDiscordIdEl = document.getElementById('successDiscordId');
   const successEmailEl = document.getElementById('successEmail');
+  const successTradingAccountEl = document.getElementById('successTradingAccount');
   const successPhoneEl = document.getElementById('successPhoneNumber');
   const dmStatusAlertEl = document.getElementById('dmStatusAlert');
 
@@ -153,11 +155,19 @@
     verifyErrorBox.textContent = '';
 
     const email = emailInput.value.trim().toLowerCase();
+    const tradingAccountId = tradingAccountInput ? tradingAccountInput.value.trim() : '';
     const phoneNumber = phoneInput ? phoneInput.value.trim() : '';
     if (!email) {
       verifyErrorBox.textContent = 'Masukkan alamat email akun Valetax Anda.';
       verifyErrorBox.classList.remove('hidden');
       emailInput.focus();
+      return;
+    }
+
+    if (!tradingAccountId) {
+      verifyErrorBox.textContent = 'Masukkan ID Trading Account Valetax Anda.';
+      verifyErrorBox.classList.remove('hidden');
+      tradingAccountInput?.focus();
       return;
     }
 
@@ -179,7 +189,11 @@
           'Content-Type': 'application/json',
           'X-CSRF-Token': getCsrfToken()
         },
-        body: JSON.stringify({ email, phone_number: phoneNumber })
+        body: JSON.stringify({
+          email,
+          trading_account_id: tradingAccountId,
+          phone_number: phoneNumber
+        })
       });
 
       const data = await res.json().catch(() => ({}));
@@ -212,6 +226,9 @@
       successDiscordUserEl.textContent = displayUser;
       successDiscordIdEl.textContent = data.discord_id || currentDiscord?.id || '-';
       successEmailEl.textContent = data.email || email;
+      if (successTradingAccountEl) {
+        successTradingAccountEl.textContent = data.trading_account_id || tradingAccountId;
+      }
       if (successPhoneEl) {
         successPhoneEl.textContent = data.phone_number || phoneNumber;
       }

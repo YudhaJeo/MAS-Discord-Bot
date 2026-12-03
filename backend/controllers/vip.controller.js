@@ -2,7 +2,7 @@ const crypto = require('crypto');
 const jwt = require('jsonwebtoken');
 const pool = require('../config/db');
 const { JWT_SECRET, isProd, WHATSAPP } = require('../config');
-const { isValidEmail, normalizePhoneNumber } = require('../lib/validation');
+const { isValidEmail, normalizePhoneNumber, normalizeTradingAccountId } = require('../lib/validation');
 const { audit } = require('../lib/audit');
 const { logInfo, logWarn, logError } = require('../lib/logger');
 const { issueCsrfCookie } = require('../middleware/csrf');
@@ -154,14 +154,22 @@ function vipLogout(req, res) {
 }
 
 async function verifyValetaxVip(req, res) {
-  const { email, phone_number } = req.body || {};
+  const { email, phone_number, trading_account_id } = req.body || {};
   const emailNorm = typeof email === 'string' ? email.trim().toLowerCase() : '';
   const phoneNorm = normalizePhoneNumber(typeof phone_number === 'string' ? phone_number : '');
+  const tradingAccountNorm = normalizeTradingAccountId(trading_account_id);
 
   if (!isValidEmail(emailNorm)) {
     return res.status(400).json({
       error: 'INVALID_EMAIL',
       message: 'Format email tidak valid. Masukkan alamat email Valetax Anda dengan benar.'
+    });
+  }
+
+  if (!tradingAccountNorm) {
+    return res.status(400).json({
+      error: 'INVALID_TRADING_ACCOUNT_ID',
+      message: 'ID Trading Account tidak valid. Masukkan nomor login akun trading Valetax Anda (contoh: 2651000320).'
     });
   }
 
@@ -196,10 +204,10 @@ async function verifyValetaxVip(req, res) {
       });
     }
 
-    // 2. Cek ke API Partner Valetax
+    // 2. Cek ke API Partner Valetax (email terlebih dahulu, lalu fallback cek trading_account_id)
     let valetaxResult;
     try {
-      valetaxResult = await valetaxService.findClientByEmail(emailNorm);
+      valetaxResult = await valetaxService.findClientByEmail(emailNorm, tradingAccountNorm);
     } catch (valetaxErr) {
       logError('VIP_VERIFY', `Error API Valetax untuk ${emailNorm}: ${valetaxErr.message}`);
       return res.status(502).json({
@@ -209,16 +217,20 @@ async function verifyValetaxVip(req, res) {
     }
 
     if (!valetaxResult.found) {
-      logWarn('VIP_VERIFY', `Email tidak ditemukan di IB Valetax: ${emailNorm} (discord_id: ${discordUser.id})`);
+      logWarn('VIP_VERIFY', `Email/Akun trading tidak terafiliasi di IB Valetax: ${emailNorm} / ${tradingAccountNorm} (discord_id: ${discordUser.id})`);
       await audit(req, {
         action: 'VALETAX_VIP_NOT_FOUND',
+        event_type: null,
+        revocation_reason: 'none',
         email: emailNorm,
+        phone_number: phoneNorm,
+        trading_account_id: tradingAccountNorm,
         discord_id: discordUser.id,
-        description: `Verifikasi VIP ditolak (email tidak terdaftar di IB Valetax): ${emailNorm} | Discord: ${discordUser.username} (${discordUser.id})`
+        description: `Verifikasi VIP ditolak (email dan ID trading account tidak terdaftar di IB Valetax): ${emailNorm} | Acc: ${tradingAccountNorm} | Discord: ${discordUser.username} (${discordUser.id})`
       });
       return res.status(404).json({
         error: 'VALETAX_EMAIL_NOT_FOUND',
-        message: 'Email tidak ditemukan di jaringan IB Valetax. Pastikan email tersebut terdaftar di Valetax di bawah jaringan IB kami.'
+        message: 'Email maupun ID Trading Account tidak ditemukan di jaringan IB Valetax. Pastikan akun Anda terdaftar di Valetax di bawah jaringan IB kami.'
       });
     }
 
@@ -232,6 +244,7 @@ async function verifyValetaxVip(req, res) {
       await valetaxVipModel.insertClaim(conn, {
         email: emailNorm,
         phone_number: phoneNorm,
+        trading_account_id: tradingAccountNorm,
         discord_id: discordUser.id
       });
 
@@ -286,13 +299,17 @@ async function verifyValetaxVip(req, res) {
 
     logInfo(
       'VIP_VERIFY',
-      `Verifikasi MAS VIP berhasil: ${emailNorm} (${phoneNorm}) -> Discord ${discordUser.username} (${discordUser.id})`
+      `Verifikasi MAS VIP berhasil (${valetaxResult.matchedBy || 'email'}): ${emailNorm} | Acc: ${tradingAccountNorm} | ${phoneNorm} -> Discord ${discordUser.username} (${discordUser.id})`
     );
     await audit(req, {
       action: 'VALETAX_VIP_CLAIMED',
+      event_type: 'joined',
+      revocation_reason: 'none',
       email: emailNorm,
+      phone_number: phoneNorm,
+      trading_account_id: tradingAccountNorm,
       discord_id: discordUser.id,
-      description: `Role MAS VIP diberikan untuk email ${emailNorm} (telp: ${phoneNorm}) -> Discord ${discordUser.username} (${discordUser.id})`
+      description: `Role MAS VIP diberikan (via ${valetaxResult.matchedBy || 'email'}) untuk ${emailNorm} | Trading ID: ${tradingAccountNorm} | Telp: ${phoneNorm} -> Discord ${discordUser.username} (${discordUser.id})`
     });
 
     // 4. Buat single-use invite link Telegram & kirim DM Discord berisi Link Button (non-blocking)
@@ -333,7 +350,11 @@ async function verifyValetaxVip(req, res) {
       }
       await audit(req, {
         action: 'VALETAX_VIP_DM_FAILED',
+        event_type: null,
+        revocation_reason: 'none',
         email: emailNorm,
+        phone_number: phoneNorm,
+        trading_account_id: tradingAccountNorm,
         discord_id: discordUser.id,
         description: `Verifikasi & role VIP berhasil, tetapi DM undangan gagal (${dmErr.code || 'ERR'}): ${dmErr.message}`
       });
@@ -344,6 +365,7 @@ async function verifyValetaxVip(req, res) {
       message: 'Verifikasi berhasil! Role MAS VIP telah diberikan ke akun Discord Anda.',
       email: emailNorm,
       phone_number: phoneNorm,
+      trading_account_id: tradingAccountNorm,
       discord_id: discordUser.id,
       dm_sent: dmSent,
       dm_note: dmNote || null

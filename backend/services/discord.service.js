@@ -318,13 +318,13 @@ async function sendVipWelcomeDm(discordUserId, { username, telegramInviteUrl, wh
   const channelId = await createDmChannel(discordUserId);
   const safeUsername = String(username || 'Member').trim() || 'Member';
   const content = [
-    `hai ${safeUsername}!`,
-    'selamat datang di modern analyst society.',
+    `Hai **${safeUsername}**! Selamat datang di **Modern Analyst Society**.`,
     '',
-    'kamu telah mendapatkan role vip di server modern analyst society dan dapat mengakses channel premium di discord.',
-    'silakan bergabung di grup telegram dan whatsapp dengan mengklik tombol dibawah ini untuk mendapatkan sinyal dan update terbaru dari modern analyst society.',
+    'Role **VIP** kamu di server Discord sudah aktif—channel premium kini sudah bisa diakses.',
+    'Untuk mendapatkan sinyal dan update terbaru, silakan join grup **Telegram** dan **WhatsApp** lewat tombol di bawah ini:',
     '',
-    'Catatan Penting: Akses dan tombol undangan ini bersifat sekali pakai (khusus untuk akun kamu). Jangan bagikan tombol/tautan undangan ini kepada orang lain.'
+    '⚠️ **PERHATIAN: Tombol akses di bawah ini hanya berlaku untuk 1x klik / sekali pakai (khusus akun kamu).**',
+    'Jangan bagikan atau teruskan tombol maupun link undangan ini ke siapa pun.'
   ].join('\n');
 
   let res;

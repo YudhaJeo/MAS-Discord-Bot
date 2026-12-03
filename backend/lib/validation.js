@@ -1,5 +1,6 @@
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const ID_PHONE_REGEX = /^08\d{8,13}$/;
+const TRADING_ACCOUNT_REGEX = /^[a-zA-Z0-9_-]{3,64}$/;
 
 function isValidEmail(value) {
   if (typeof value !== 'string') return false;
@@ -38,7 +39,20 @@ function normalizePhoneNumber(value) {
   return normalized;
 }
 
+/**
+ * Normalize and validate Valetax trading account ID (e.g. "2651000320").
+ * @param {string | number} value
+ * @returns {string | null}
+ */
+function normalizeTradingAccountId(value) {
+  if (typeof value !== 'string' && typeof value !== 'number') return null;
+  const normalized = String(value).trim();
+  if (!TRADING_ACCOUNT_REGEX.test(normalized)) return null;
+  return normalized;
+}
+
 module.exports = {
   isValidEmail,
-  normalizePhoneNumber
+  normalizePhoneNumber,
+  normalizeTradingAccountId
 };

@@ -1,13 +1,26 @@
 const pool = require('../config/db');
 
+const SELECT_COLS = 'id, email, phone_number, trading_account_id, discord_id, created_at';
+
+/**
+ * Find a VIP claim by primary key ID.
+ * @param {number} id
+ */
+async function findById(id) {
+  const [rows] = await pool.query(
+    `SELECT ${SELECT_COLS} FROM tb_valetax_vip WHERE id = ? LIMIT 1`,
+    [id]
+  );
+  return rows[0] || null;
+}
+
 /**
  * Find an existing VIP claim by normalized email.
  * @param {string} email
- * @returns {Promise<{ id: number, email: string, phone_number: string | null, discord_id: string, created_at: string } | null>}
  */
 async function findByEmail(email) {
   const [rows] = await pool.query(
-    'SELECT id, email, phone_number, discord_id, created_at FROM tb_valetax_vip WHERE email = ? LIMIT 1',
+    `SELECT ${SELECT_COLS} FROM tb_valetax_vip WHERE email = ? LIMIT 1`,
     [email]
   );
   return rows[0] || null;
@@ -16,23 +29,31 @@ async function findByEmail(email) {
 /**
  * Find the latest VIP claim for a Discord user ID.
  * @param {string} discordId
- * @returns {Promise<{ id: number, email: string, phone_number: string | null, discord_id: string, created_at: string } | null>}
  */
 async function findByDiscordId(discordId) {
   const [rows] = await pool.query(
-    'SELECT id, email, phone_number, discord_id, created_at FROM tb_valetax_vip WHERE discord_id = ? ORDER BY id DESC LIMIT 1',
+    `SELECT ${SELECT_COLS} FROM tb_valetax_vip WHERE discord_id = ? ORDER BY id DESC LIMIT 1`,
     [discordId]
   );
   return rows[0] || null;
 }
 
 /**
- * Fetch all active VIP claims ordered from oldest to newest.
- * @returns {Promise<Array<{ id: number, email: string, phone_number: string | null, discord_id: string, created_at: string }>>}
+ * Fetch all active VIP claims ordered from oldest to newest (for cron sync).
  */
 async function findAllClaims() {
   const [rows] = await pool.query(
-    'SELECT id, email, phone_number, discord_id, created_at FROM tb_valetax_vip ORDER BY id ASC'
+    `SELECT ${SELECT_COLS} FROM tb_valetax_vip ORDER BY id ASC`
+  );
+  return rows;
+}
+
+/**
+ * Fetch all active VIP claims ordered newest first (for admin dashboard).
+ */
+async function listMembersForAdmin() {
+  const [rows] = await pool.query(
+    `SELECT ${SELECT_COLS} FROM tb_valetax_vip ORDER BY id DESC`
   );
   return rows;
 }
@@ -40,14 +61,14 @@ async function findAllClaims() {
 /**
  * Insert a new VIP claim record (supports passing a transaction connection).
  * @param {object} conn - MySQL connection or pool
- * @param {{ email: string, phone_number: string, discord_id: string }} data
+ * @param {{ email: string, phone_number: string | null, trading_account_id?: string | null, discord_id: string }} data
  * @returns {Promise<number>}
  */
-async function insertClaim(conn, { email, phone_number, discord_id }) {
+async function insertClaim(conn, { email, phone_number, trading_account_id = null, discord_id }) {
   const db = conn || pool;
   const [result] = await db.query(
-    'INSERT INTO tb_valetax_vip (email, phone_number, discord_id) VALUES (?, ?, ?)',
-    [email, phone_number || null, discord_id]
+    'INSERT INTO tb_valetax_vip (email, phone_number, trading_account_id, discord_id) VALUES (?, ?, ?, ?)',
+    [email, phone_number || null, trading_account_id || null, discord_id]
   );
   return result.insertId;
 }
@@ -68,9 +89,11 @@ async function deleteClaimById(conn, id) {
 }
 
 module.exports = {
+  findById,
   findByEmail,
   findByDiscordId,
   findAllClaims,
+  listMembersForAdmin,
   insertClaim,
   deleteClaimById
 };

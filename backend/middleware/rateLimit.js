@@ -22,7 +22,19 @@ const vipVerifyLimiter = rateLimit({
   }
 });
 
+const adminLoginLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 15,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    error: 'RATE_LIMITED',
+    message: 'Terlalu banyak percobaan login superadmin. Silakan tunggu beberapa menit.'
+  }
+});
+
 module.exports = {
   vipOAuthLimiter,
-  vipVerifyLimiter
+  vipVerifyLimiter,
+  adminLoginLimiter
 };

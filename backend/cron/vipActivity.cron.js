@@ -136,7 +136,11 @@ async function runVipInactivityCheck(deps = {}) {
                   );
                   await auditFn(null, {
                     action: 'VALETAX_VIP_LEFT_GUILD_CLEANUP',
+                    event_type: 'revoked',
+                    revocation_reason: 'system_inactive_14d',
                     email: member.email,
+                    phone_number: member.phone_number || null,
+                    trading_account_id: member.trading_account_id || null,
                     discord_id: member.discord_id,
                     description: `Data verifikasi VIP (${member.email}) dihapus karena inaktif ${elapsedDays} hari (lastActivityDate=${lastActivityRaw}) dan user sudah keluar dari server Discord.`
                   });
@@ -148,7 +152,11 @@ async function runVipInactivityCheck(deps = {}) {
                   );
                   await auditFn(null, {
                     action: 'VALETAX_VIP_INACTIVE_REVOKED',
+                    event_type: 'revoked',
+                    revocation_reason: 'system_inactive_14d',
                     email: member.email,
+                    phone_number: member.phone_number || null,
+                    trading_account_id: member.trading_account_id || null,
                     discord_id: member.discord_id,
                     description: `Role MAS VIP dicabut dan data (${member.email}) dihapus otomatis karena tidak aktif selama ${elapsedDays} hari (>= ${inactiveDays} hari). lastActivityDate=${lastActivityRaw}`
                   });

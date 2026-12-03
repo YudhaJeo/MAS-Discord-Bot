@@ -23,12 +23,17 @@ function normalizeToken(rawToken) {
 }
 
 /**
- * Verify whether an email belongs to an IB client in the Valetax partner network.
+ * Verify whether an email or trading account ID belongs to an IB client in the Valetax partner network.
+ *
+ * Validation flow:
+ * 1. Check email match/affiliation in the Valetax API response.
+ * 2. If email does not match directly, check whether `tradingAccountId` exists in `tradingAccounts[].login`.
  *
  * @param {string} email - Normalized lowercase email address
- * @returns {Promise<{ found: boolean, reason?: string, client?: object }>}
+ * @param {string | null} [tradingAccountId] - Optional trading account ID (login) to match
+ * @returns {Promise<{ found: boolean, matchedBy?: string, reason?: string, client?: object }>}
  */
-async function findClientByEmail(email) {
+async function findClientByEmail(email, tradingAccountId = null) {
   if (!isConfigured()) {
     const err = new Error('VALETAX_API_TOKEN is not configured');
     err.code = 'VALETAX_NOT_CONFIGURED';
@@ -36,6 +41,7 @@ async function findClientByEmail(email) {
   }
 
   const normalizedEmail = String(email).trim().toLowerCase();
+  const normalizedAccountId = tradingAccountId ? String(tradingAccountId).trim() : '';
   const params = new URLSearchParams({
     token: normalizeToken(VALETAX.apiToken),
     email: normalizedEmail
@@ -57,23 +63,35 @@ async function findClientByEmail(email) {
 
   const { status, data } = res;
 
-  if (status === 200 && data && typeof data.email === 'string') {
-    const returnedEmail = data.email.trim().toLowerCase();
-    if (returnedEmail === normalizedEmail) {
+  if (status === 200 && data && typeof data === 'object' && data.type !== 'NotFound') {
+    const returnedEmail = typeof data.email === 'string' ? data.email.trim().toLowerCase() : '';
+    const tradingAccounts = Array.isArray(data.tradingAccounts) ? data.tradingAccounts : [];
+
+    const emailAffiliated = Boolean(returnedEmail && returnedEmail === normalizedEmail);
+    const tradingAccountAffiliated = Boolean(
+      normalizedAccountId &&
+      tradingAccounts.some((acc) => String(acc?.login ?? '').trim() === normalizedAccountId)
+    );
+
+    if (emailAffiliated || tradingAccountAffiliated) {
       return {
         found: true,
+        matchedBy: emailAffiliated ? 'email' : 'trading_account_id',
         client: {
-          email: returnedEmail,
+          email: returnedEmail || normalizedEmail,
           verificationStatus: data.verificationStatus || null,
           kycStatus: data.kycStatus || null,
           partnerLevel: data.partnerLevel ?? null,
           hasDeposit: Boolean(data.hasDeposit),
           realTradingAccountsCount: Number(data.realTradingAccountsCount || 0),
-          lastActivityDate: data.lastActivityDate || null
+          lastActivityDate: data.lastActivityDate || null,
+          tradingAccounts,
+          tradingAccountMatched: tradingAccountAffiliated
         }
       };
     }
-    return { found: false, reason: 'EMAIL_MISMATCH' };
+
+    return { found: false, reason: 'NOT_AFFILIATED' };
   }
 
   if (status === 400 || status === 404 || data?.type === 'NotFound') {

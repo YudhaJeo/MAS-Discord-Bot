@@ -17,6 +17,7 @@ module.exports = {
   isProd,
   PORT,
   JWT_SECRET: process.env.JWT_SECRET,
+  SUPERADMIN_PASSWORD: process.env.SUPERADMIN_PASSWORD || '',
   DB: {
     host: process.env.DB_HOST || 'localhost',
     user: process.env.DB_USER || 'root',
