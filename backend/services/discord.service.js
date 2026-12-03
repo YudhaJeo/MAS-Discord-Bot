@@ -129,12 +129,13 @@ async function fetchCurrentUser(accessToken) {
 }
 
 /**
- * Assign the configured MAS VIP role to a Discord user in the configured guild.
+ * Execute a guild member role mutation (PUT to add, DELETE to remove) against Discord REST API.
+ * @param {'PUT' | 'DELETE'} method
  * @param {string} discordUserId
- * @param {string} [reason]
+ * @param {string} reason
  * @returns {Promise<void>}
  */
-async function assignVipRole(discordUserId, reason = 'Valetax VIP verification') {
+async function mutateVipRole(method, discordUserId, reason) {
   if (!isBotConfigured()) {
     const err = new Error('Discord Bot environment variables (BOT_TOKEN, GUILD_ID, VIP_ROLE_ID) are incomplete');
     err.code = 'DISCORD_NOT_CONFIGURED';
@@ -149,7 +150,7 @@ async function assignVipRole(discordUserId, reason = 'Valetax VIP verification')
   let res;
   try {
     res = await request(url, {
-      method: 'PUT',
+      method,
       headers: {
         Authorization: `Bot ${DISCORD.botToken}`,
         'User-Agent': USER_AGENT,
@@ -170,6 +171,12 @@ async function assignVipRole(discordUserId, reason = 'Valetax VIP verification')
   const discordCode = res.data?.code;
   const discordMsg = res.data?.message || res.rawBody || '';
 
+  if (discordCode === 10011) {
+    const err = new Error(`Discord VIP role ${DISCORD.vipRoleId} was not found in guild ${DISCORD.guildId}`);
+    err.code = 'DISCORD_ROLE_NOT_FOUND';
+    throw err;
+  }
+
   if (res.status === 404 || discordCode === 10007) {
     const err = new Error(`Discord user ${discordUserId} is not a member of guild ${DISCORD.guildId}`);
     err.code = 'DISCORD_NOT_IN_GUILD';
@@ -177,7 +184,7 @@ async function assignVipRole(discordUserId, reason = 'Valetax VIP verification')
   }
 
   if (res.status === 403 || discordCode === 50013) {
-    const err = new Error(`Discord bot missing permissions to assign role ${DISCORD.vipRoleId}: ${discordMsg}`);
+    const err = new Error(`Discord bot missing permissions for role ${DISCORD.vipRoleId}: ${discordMsg}`);
     err.code = 'DISCORD_MISSING_PERMISSIONS';
     throw err;
   }
@@ -189,8 +196,10 @@ async function assignVipRole(discordUserId, reason = 'Valetax VIP verification')
   }
 
   if (res.status === 429) {
-    const err = new Error('Discord API rate limited (HTTP 429)');
+    const retryAfterSec = Number(res.data?.retry_after || res.headers?.get?.('retry-after') || 2);
+    const err = new Error(`Discord API rate limited (HTTP 429, retry_after=${retryAfterSec}s)`);
     err.code = 'DISCORD_RATE_LIMITED';
+    err.retryAfterMs = Math.max(500, Math.ceil(retryAfterSec * 1000));
     throw err;
   }
 
@@ -199,11 +208,32 @@ async function assignVipRole(discordUserId, reason = 'Valetax VIP verification')
   throw err;
 }
 
+/**
+ * Assign the configured MAS VIP role to a Discord user in the configured guild.
+ * @param {string} discordUserId
+ * @param {string} [reason]
+ * @returns {Promise<void>}
+ */
+async function assignVipRole(discordUserId, reason = 'Valetax VIP verification') {
+  return mutateVipRole('PUT', discordUserId, reason);
+}
+
+/**
+ * Revoke the configured MAS VIP role from a Discord user in the configured guild.
+ * @param {string} discordUserId
+ * @param {string} [reason]
+ * @returns {Promise<void>}
+ */
+async function revokeVipRole(discordUserId, reason = 'Valetax account inactive >= 14 days') {
+  return mutateVipRole('DELETE', discordUserId, reason);
+}
+
 module.exports = {
   isOAuthConfigured,
   isBotConfigured,
   buildAuthorizeUrl,
   exchangeCodeForToken,
   fetchCurrentUser,
-  assignVipRole
+  assignVipRole,
+  revokeVipRole
 };

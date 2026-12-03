@@ -38,5 +38,12 @@ module.exports = {
   VALETAX: {
     apiBaseUrl: (process.env.VALETAX_API_BASE_URL || 'https://ma.valetax-indonesia.com').replace(/\/+$/, ''),
     apiToken: process.env.VALETAX_API_TOKEN || ''
+  },
+  VIP_CRON: {
+    enabled: process.env.VIP_CRON_ENABLED !== 'false',
+    schedule: process.env.VIP_CRON_SCHEDULE || '0 2 * * *',
+    timezone: process.env.VIP_CRON_TZ || 'Asia/Jakarta',
+    inactiveDays: Math.max(1, parseInt(process.env.VIP_INACTIVE_DAYS, 10) || 14),
+    requestDelayMs: Math.max(100, parseInt(process.env.VIP_CRON_DELAY_MS, 10) || 1000)
   }
 };

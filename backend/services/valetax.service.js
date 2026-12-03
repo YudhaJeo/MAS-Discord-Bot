@@ -68,7 +68,8 @@ async function findClientByEmail(email) {
           kycStatus: data.kycStatus || null,
           partnerLevel: data.partnerLevel ?? null,
           hasDeposit: Boolean(data.hasDeposit),
-          realTradingAccountsCount: Number(data.realTradingAccountsCount || 0)
+          realTradingAccountsCount: Number(data.realTradingAccountsCount || 0),
+          lastActivityDate: data.lastActivityDate || null
         }
       };
     }
