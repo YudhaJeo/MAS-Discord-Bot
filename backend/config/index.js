@@ -39,6 +39,13 @@ module.exports = {
     apiBaseUrl: (process.env.VALETAX_API_BASE_URL || 'https://ma.valetax-indonesia.com').replace(/\/+$/, ''),
     apiToken: process.env.VALETAX_API_TOKEN || ''
   },
+  TELEGRAM: {
+    botToken: process.env.TELEGRAM_BOT_API_TOKEN || '',
+    vipChatId: process.env.TELEGRAM_VIP_CHAT_ID || ''
+  },
+  WHATSAPP: {
+    vipGroupUrl: (process.env.WHATSAPP_VIP_GROUP_URL || '').trim()
+  },
   VIP_CRON: {
     enabled: process.env.VIP_CRON_ENABLED !== 'false',
     schedule: process.env.VIP_CRON_SCHEDULE || '0 2 * * *',

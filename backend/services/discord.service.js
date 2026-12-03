@@ -228,6 +228,156 @@ async function revokeVipRole(discordUserId, reason = 'Valetax account inactive >
   return mutateVipRole('DELETE', discordUserId, reason);
 }
 
+/**
+ * Open (or fetch existing) DM channel with a Discord user via Bot API.
+ * @param {string} discordUserId
+ * @returns {Promise<string>} DM channel ID
+ */
+async function createDmChannel(discordUserId) {
+  if (!DISCORD.botToken) {
+    const err = new Error('DISCORD_BOT_TOKEN is not configured');
+    err.code = 'DISCORD_NOT_CONFIGURED';
+    throw err;
+  }
+
+  let res;
+  try {
+    res = await request(`${DISCORD_API_BASE}/users/@me/channels`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bot ${DISCORD.botToken}`,
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+        'User-Agent': USER_AGENT
+      },
+      body: JSON.stringify({ recipient_id: String(discordUserId) }),
+      timeoutMs: 12000
+    });
+  } catch (networkErr) {
+    const err = new Error(`Discord DM channel network error: ${networkErr.message}`);
+    err.code = 'DISCORD_UNAVAILABLE';
+    throw err;
+  }
+
+  if ((res.status === 200 || res.status === 201) && res.data?.id) {
+    return String(res.data.id);
+  }
+
+  const discordCode = res.data?.code;
+  const discordMsg = res.data?.message || res.rawBody || '';
+
+  if (res.status === 403 || discordCode === 50007) {
+    const err = new Error(`Cannot send DM to Discord user ${discordUserId}: ${discordMsg}`);
+    err.code = 'DISCORD_DM_CLOSED';
+    throw err;
+  }
+
+  if (res.status === 401) {
+    const err = new Error('Discord bot token rejected (HTTP 401)');
+    err.code = 'DISCORD_BOT_UNAUTHORIZED';
+    throw err;
+  }
+
+  const err = new Error(`Failed to open Discord DM channel (HTTP ${res.status}): ${discordMsg}`);
+  err.code = 'DISCORD_UNAVAILABLE';
+  throw err;
+}
+
+/**
+ * Send VIP welcome DM containing single-use Telegram and WhatsApp Link Buttons (ButtonStyle.Link = 5).
+ * URLs are placed exclusively on link buttons so they do not appear as plain text in the message body.
+ * @param {string} discordUserId
+ * @param {{ username: string, telegramInviteUrl?: string | null, whatsappGroupUrl?: string | null }} options
+ * @returns {Promise<void>}
+ */
+async function sendVipWelcomeDm(discordUserId, { username, telegramInviteUrl, whatsappGroupUrl }) {
+  const buttons = [];
+  if (telegramInviteUrl) {
+    buttons.push({
+      type: 2, // ComponentType.Button
+      style: 5, // ButtonStyle.Link
+      label: 'Join Telegram VIP',
+      url: telegramInviteUrl
+    });
+  }
+  if (whatsappGroupUrl) {
+    buttons.push({
+      type: 2, // ComponentType.Button
+      style: 5, // ButtonStyle.Link
+      label: 'Join WhatsApp VIP',
+      url: whatsappGroupUrl
+    });
+  }
+
+  if (buttons.length === 0) {
+    const err = new Error('No VIP group invite links available to send in DM');
+    err.code = 'NO_INVITE_LINKS';
+    throw err;
+  }
+
+  const channelId = await createDmChannel(discordUserId);
+  const safeUsername = String(username || 'Member').trim() || 'Member';
+  const content = [
+    `hai ${safeUsername}!`,
+    'selamat datang di modern analyst society.',
+    '',
+    'kamu telah mendapatkan role vip di server modern analyst society dan dapat mengakses channel premium di discord.',
+    'silakan bergabung di grup telegram dan whatsapp dengan mengklik tombol dibawah ini untuk mendapatkan sinyal dan update terbaru dari modern analyst society.',
+    '',
+    'Catatan Penting: Akses dan tombol undangan ini bersifat sekali pakai (khusus untuk akun kamu). Jangan bagikan tombol/tautan undangan ini kepada orang lain.'
+  ].join('\n');
+
+  let res;
+  try {
+    res = await request(`${DISCORD_API_BASE}/channels/${encodeURIComponent(channelId)}/messages`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bot ${DISCORD.botToken}`,
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+        'User-Agent': USER_AGENT
+      },
+      body: JSON.stringify({
+        content,
+        components: [
+          {
+            type: 1, // ComponentType.ActionRow
+            components: buttons
+          }
+        ]
+      }),
+      timeoutMs: 12000
+    });
+  } catch (networkErr) {
+    const err = new Error(`Discord DM send network error: ${networkErr.message}`);
+    err.code = 'DISCORD_UNAVAILABLE';
+    throw err;
+  }
+
+  if (res.status === 200 || res.status === 201) {
+    return;
+  }
+
+  const discordCode = res.data?.code;
+  const discordMsg = res.data?.message || res.rawBody || '';
+
+  if (res.status === 403 || discordCode === 50007) {
+    const err = new Error(`Cannot send messages to Discord user ${discordUserId}: ${discordMsg}`);
+    err.code = 'DISCORD_DM_CLOSED';
+    throw err;
+  }
+
+  if (res.status === 429) {
+    const err = new Error(`Discord DM rate limited (HTTP 429): ${discordMsg}`);
+    err.code = 'DISCORD_RATE_LIMITED';
+    throw err;
+  }
+
+  const err = new Error(`Discord DM send failed (HTTP ${res.status}): ${discordMsg}`);
+  err.code = 'DISCORD_UNAVAILABLE';
+  throw err;
+}
+
 module.exports = {
   isOAuthConfigured,
   isBotConfigured,
@@ -235,5 +385,6 @@ module.exports = {
   exchangeCodeForToken,
   fetchCurrentUser,
   assignVipRole,
-  revokeVipRole
+  revokeVipRole,
+  sendVipWelcomeDm
 };

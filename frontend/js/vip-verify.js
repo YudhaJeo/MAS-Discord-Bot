@@ -26,12 +26,15 @@
 
   const verifyForm = document.getElementById('vipVerifyForm');
   const emailInput = document.getElementById('valetaxEmailInput');
+  const phoneInput = document.getElementById('phoneNumberInput');
   const submitBtn = document.getElementById('vipSubmitBtn');
 
   const successMessageEl = document.getElementById('vipSuccessMessage');
   const successDiscordUserEl = document.getElementById('successDiscordUser');
   const successDiscordIdEl = document.getElementById('successDiscordId');
   const successEmailEl = document.getElementById('successEmail');
+  const successPhoneEl = document.getElementById('successPhoneNumber');
+  const dmStatusAlertEl = document.getElementById('dmStatusAlert');
 
   let cachedCsrfToken = '';
   let currentDiscord = null;
@@ -150,10 +153,18 @@
     verifyErrorBox.textContent = '';
 
     const email = emailInput.value.trim().toLowerCase();
+    const phoneNumber = phoneInput ? phoneInput.value.trim() : '';
     if (!email) {
       verifyErrorBox.textContent = 'Masukkan alamat email akun Valetax Anda.';
       verifyErrorBox.classList.remove('hidden');
       emailInput.focus();
+      return;
+    }
+
+    if (!phoneNumber) {
+      verifyErrorBox.textContent = 'Masukkan nomor WhatsApp / telepon aktif Anda.';
+      verifyErrorBox.classList.remove('hidden');
+      phoneInput?.focus();
       return;
     }
 
@@ -168,7 +179,7 @@
           'Content-Type': 'application/json',
           'X-CSRF-Token': getCsrfToken()
         },
-        body: JSON.stringify({ email })
+        body: JSON.stringify({ email, phone_number: phoneNumber })
       });
 
       const data = await res.json().catch(() => ({}));
@@ -201,6 +212,21 @@
       successDiscordUserEl.textContent = displayUser;
       successDiscordIdEl.textContent = data.discord_id || currentDiscord?.id || '-';
       successEmailEl.textContent = data.email || email;
+      if (successPhoneEl) {
+        successPhoneEl.textContent = data.phone_number || phoneNumber;
+      }
+      if (dmStatusAlertEl) {
+        if (data.dm_sent) {
+          dmStatusAlertEl.className = 'vip-alert vip-alert-info';
+          dmStatusAlertEl.innerHTML =
+            'Cek <strong>Direct Message (DM) Discord</strong> Anda — bot telah mengirimkan tombol akses grup Telegram (sekali pakai) dan WhatsApp VIP.';
+        } else {
+          dmStatusAlertEl.className = 'vip-alert vip-alert-error';
+          dmStatusAlertEl.textContent =
+            data.dm_note ||
+            'Role VIP sudah aktif, tetapi bot tidak dapat mengirim DM ke akun Discord Anda (pastikan DM dari anggota server aktif).';
+        }
+      }
 
       if (window.PthToast) {
         PthToast.show('Verifikasi berhasil! Role MAS VIP telah aktif.', 'success');

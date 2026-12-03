@@ -1,14 +1,15 @@
 const crypto = require('crypto');
 const jwt = require('jsonwebtoken');
 const pool = require('../config/db');
-const { JWT_SECRET, isProd } = require('../config');
-const { isValidEmail } = require('../lib/validation');
+const { JWT_SECRET, isProd, WHATSAPP } = require('../config');
+const { isValidEmail, normalizePhoneNumber } = require('../lib/validation');
 const { audit } = require('../lib/audit');
 const { logInfo, logWarn, logError } = require('../lib/logger');
 const { issueCsrfCookie } = require('../middleware/csrf');
 const valetaxVipModel = require('../models/valetaxVip.model');
 const discordService = require('../services/discord.service');
 const valetaxService = require('../services/valetax.service');
+const telegramService = require('../services/telegram.service');
 
 const OAUTH_STATE_COOKIE = 'vip_oauth_state';
 const VIP_TOKEN_COOKIE = 'vip_token';
@@ -153,13 +154,21 @@ function vipLogout(req, res) {
 }
 
 async function verifyValetaxVip(req, res) {
-  const { email } = req.body || {};
+  const { email, phone_number } = req.body || {};
   const emailNorm = typeof email === 'string' ? email.trim().toLowerCase() : '';
+  const phoneNorm = normalizePhoneNumber(typeof phone_number === 'string' ? phone_number : '');
 
   if (!isValidEmail(emailNorm)) {
     return res.status(400).json({
       error: 'INVALID_EMAIL',
       message: 'Format email tidak valid. Masukkan alamat email Valetax Anda dengan benar.'
+    });
+  }
+
+  if (!phoneNorm) {
+    return res.status(400).json({
+      error: 'INVALID_PHONE_NUMBER',
+      message: 'Format nomor telepon tidak valid. Gunakan nomor HP Indonesia aktif (contoh: 081234567890 atau +6281234567890).'
     });
   }
 
@@ -203,6 +212,8 @@ async function verifyValetaxVip(req, res) {
       logWarn('VIP_VERIFY', `Email tidak ditemukan di IB Valetax: ${emailNorm} (discord_id: ${discordUser.id})`);
       await audit(req, {
         action: 'VALETAX_VIP_NOT_FOUND',
+        email: emailNorm,
+        discord_id: discordUser.id,
         description: `Verifikasi VIP ditolak (email tidak terdaftar di IB Valetax): ${emailNorm} | Discord: ${discordUser.username} (${discordUser.id})`
       });
       return res.status(404).json({
@@ -220,6 +231,7 @@ async function verifyValetaxVip(req, res) {
 
       await valetaxVipModel.insertClaim(conn, {
         email: emailNorm,
+        phone_number: phoneNorm,
         discord_id: discordUser.id
       });
 
@@ -274,18 +286,67 @@ async function verifyValetaxVip(req, res) {
 
     logInfo(
       'VIP_VERIFY',
-      `Verifikasi MAS VIP berhasil: ${emailNorm} -> Discord ${discordUser.username} (${discordUser.id})`
+      `Verifikasi MAS VIP berhasil: ${emailNorm} (${phoneNorm}) -> Discord ${discordUser.username} (${discordUser.id})`
     );
     await audit(req, {
       action: 'VALETAX_VIP_CLAIMED',
-      description: `Role MAS VIP diberikan untuk email ${emailNorm} -> Discord ${discordUser.username} (${discordUser.id})`
+      email: emailNorm,
+      discord_id: discordUser.id,
+      description: `Role MAS VIP diberikan untuk email ${emailNorm} (telp: ${phoneNorm}) -> Discord ${discordUser.username} (${discordUser.id})`
     });
+
+    // 4. Buat single-use invite link Telegram & kirim DM Discord berisi Link Button (non-blocking)
+    let dmSent = false;
+    let dmNote = '';
+    try {
+      let telegramInviteUrl = null;
+      if (telegramService.isConfigured()) {
+        try {
+          telegramInviteUrl = await telegramService.createSingleUseInviteLink(discordUser.id);
+        } catch (tgErr) {
+          logError('VIP_TELEGRAM', `Gagal membuat invite link Telegram untuk Discord ${discordUser.id}: ${tgErr.message}`);
+        }
+      } else {
+        logWarn('VIP_TELEGRAM', 'TELEGRAM_BOT_API_TOKEN atau TELEGRAM_VIP_CHAT_ID belum dikonfigurasi');
+      }
+
+      const whatsappGroupUrl = WHATSAPP.vipGroupUrl || null;
+      if (telegramInviteUrl || whatsappGroupUrl) {
+        await discordService.sendVipWelcomeDm(discordUser.id, {
+          username: discordUser.username || discordUser.global_name || 'Member',
+          telegramInviteUrl,
+          whatsappGroupUrl
+        });
+        dmSent = true;
+        logInfo('VIP_DM', `DM undangan Telegram/WhatsApp terkirim ke Discord ${discordUser.username} (${discordUser.id})`);
+      } else {
+        dmNote = 'Link undangan grup Telegram/WhatsApp belum tersedia saat ini.';
+        logWarn('VIP_DM', `Tidak ada link undangan grup yang tersedia untuk dikirim ke ${discordUser.id}`);
+      }
+    } catch (dmErr) {
+      if (dmErr.code === 'DISCORD_DM_CLOSED') {
+        dmNote = 'DM Discord Anda sedang tertutup. Aktifkan Direct Messages dari anggota server agar bot dapat mengirimkan undangan grup.';
+        logWarn('VIP_DM', `User ${discordUser.username} (${discordUser.id}) menutup DM: ${dmErr.message}`);
+      } else {
+        dmNote = 'Gagal mengirim DM undangan grup secara otomatis. Silakan hubungi admin untuk mendapatkan akses grup Telegram & WhatsApp.';
+        logError('VIP_DM', `Error mengirim DM ke ${discordUser.id}: ${dmErr.message}`);
+      }
+      await audit(req, {
+        action: 'VALETAX_VIP_DM_FAILED',
+        email: emailNorm,
+        discord_id: discordUser.id,
+        description: `Verifikasi & role VIP berhasil, tetapi DM undangan gagal (${dmErr.code || 'ERR'}): ${dmErr.message}`
+      });
+    }
 
     return res.json({
       success: true,
       message: 'Verifikasi berhasil! Role MAS VIP telah diberikan ke akun Discord Anda.',
       email: emailNorm,
-      discord_id: discordUser.id
+      phone_number: phoneNorm,
+      discord_id: discordUser.id,
+      dm_sent: dmSent,
+      dm_note: dmNote || null
     });
   } catch (err) {
     logError('VIP_VERIFY', `Server error saat verifikasi VIP (${emailNorm}): ${err.message}`);

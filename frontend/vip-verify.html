@@ -315,6 +315,21 @@
               </p>
             </div>
 
+            <div>
+              <label class="field-label" for="phoneNumberInput">Nomor WhatsApp / Telepon Aktif</label>
+              <input
+                type="tel"
+                id="phoneNumberInput"
+                class="field"
+                placeholder="081234567890"
+                required
+                autocomplete="tel"
+                inputmode="tel">
+              <p class="field-hint" style="color:var(--text-dim);">
+                Contoh: 081234567890 atau +6281234567890 (otomatis dinormalisasi ke format 08...).
+              </p>
+            </div>
+
             <div id="verifyErrorBox" class="vip-alert vip-alert-error hidden"></div>
 
             <button id="vipSubmitBtn" type="submit" class="btn btn-gold w-full">
@@ -346,6 +361,14 @@
               <span class="text-dim">Email Valetax</span>
               <span id="successEmail" class="mono">-</span>
             </div>
+            <div class="vip-summary-row">
+              <span class="text-dim">No. Telepon</span>
+              <span id="successPhoneNumber" class="mono">-</span>
+            </div>
+          </div>
+
+          <div id="dmStatusAlert" class="vip-alert vip-alert-info">
+            Cek <strong>Direct Message (DM) Discord</strong> Anda — bot telah mengirimkan tombol akses grup Telegram (sekali pakai) dan WhatsApp VIP.
           </div>
 
           <p class="muted" style="font-size:12.5px;line-height:1.5;">
