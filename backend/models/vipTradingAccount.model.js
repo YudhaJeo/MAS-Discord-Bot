@@ -19,6 +19,14 @@ async function findMonitoredByVipId(vipId) {
   return rows;
 }
 
+async function findByLogin(login) {
+  const [rows] = await pool.query(
+    `SELECT ${SELECT_COLS} FROM tb_vip_trading_accounts WHERE login = ? LIMIT 1`,
+    [String(login).trim()]
+  );
+  return rows[0] || null;
+}
+
 async function listAllForAdmin() {
   const [rows] = await pool.query(
     `SELECT ${SELECT_COLS} FROM tb_vip_trading_accounts ORDER BY id ASC`
@@ -106,6 +114,7 @@ async function upsertManyForVip(conn, vipId, accounts = []) {
 module.exports = {
   findByVipId,
   findMonitoredByVipId,
+  findByLogin,
   listAllForAdmin,
   upsertAccount,
   upsertManyForVip

@@ -51,6 +51,7 @@
   let cachedCsrfToken = '';
   let allMembers = [];
   let expandedMemberIds = new Set();
+  let addFormMemberIds = new Set();
   let pendingDeleteMember = null;
   let searchDebounceTimer = null;
 
@@ -271,11 +272,130 @@
     const hdrTitle = document.createElement('span');
     const accList = Array.isArray(member.accounts) ? member.accounts : [];
     hdrTitle.textContent = `Rincian Akun Trading Terpantau — ${member.email} (${accList.length} akun)`;
+
+    const hdrRight = document.createElement('div');
+    hdrRight.className = 'account-detail-header-right';
     const hdrMeta = document.createElement('span');
     hdrMeta.textContent = `Total Balance: ${formatUsd(member.total_balance ?? 0)}`;
+
+    const toggleAddBtn = document.createElement('button');
+    toggleAddBtn.type = 'button';
+    toggleAddBtn.className = 'btn btn-gold btn-sm';
+    const isAddOpen = addFormMemberIds.has(member.id);
+    toggleAddBtn.textContent = isAddOpen ? 'Tutup Form' : '+ Tambah Akun';
+
+    hdrRight.appendChild(hdrMeta);
+    hdrRight.appendChild(toggleAddBtn);
     hdr.appendChild(hdrTitle);
-    hdr.appendChild(hdrMeta);
+    hdr.appendChild(hdrRight);
     wrap.appendChild(hdr);
+
+    // Inline form for adding a new trading account
+    const addForm = document.createElement('form');
+    addForm.className = isAddOpen ? 'add-account-bar' : 'add-account-bar hidden';
+
+    const loginInput = document.createElement('input');
+    loginInput.type = 'text';
+    loginInput.className = 'field';
+    loginInput.placeholder = 'ID Trading (cth: 2651000320)';
+    loginInput.autocomplete = 'off';
+    loginInput.spellcheck = false;
+
+    const saveBtn = document.createElement('button');
+    saveBtn.type = 'submit';
+    saveBtn.className = 'btn btn-gold btn-sm';
+    saveBtn.textContent = 'Simpan';
+
+    const cancelAddBtn = document.createElement('button');
+    cancelAddBtn.type = 'button';
+    cancelAddBtn.className = 'btn btn-ghost btn-sm';
+    cancelAddBtn.textContent = 'Batal';
+
+    const addErrBox = document.createElement('div');
+    addErrBox.className = 'add-account-err hidden';
+
+    toggleAddBtn.addEventListener('click', () => {
+      if (addFormMemberIds.has(member.id)) {
+        addFormMemberIds.delete(member.id);
+        addForm.classList.add('hidden');
+        toggleAddBtn.textContent = '+ Tambah Akun';
+      } else {
+        addFormMemberIds.add(member.id);
+        addForm.classList.remove('hidden');
+        toggleAddBtn.textContent = 'Tutup Form';
+        loginInput.focus();
+      }
+    });
+
+    cancelAddBtn.addEventListener('click', () => {
+      addFormMemberIds.delete(member.id);
+      loginInput.value = '';
+      addErrBox.classList.add('hidden');
+      addForm.classList.add('hidden');
+      toggleAddBtn.textContent = '+ Tambah Akun';
+    });
+
+    addForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      addErrBox.classList.add('hidden');
+      addErrBox.textContent = '';
+
+      const login = loginInput.value.trim();
+      if (!login) {
+        addErrBox.textContent = 'Masukkan nomor ID Trading Account terlebih dahulu.';
+        addErrBox.classList.remove('hidden');
+        loginInput.focus();
+        return;
+      }
+
+      const origText = saveBtn.textContent;
+      saveBtn.disabled = true;
+      loginInput.disabled = true;
+      saveBtn.textContent = 'Memvalidasi...';
+
+      try {
+        const res = await apiFetch(`/api/admin/members/${encodeURIComponent(member.id)}/accounts`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-CSRF-Token': getCsrfToken()
+          },
+          body: JSON.stringify({ login })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          const msg = data.message || data.error || 'Gagal menambahkan akun trading.';
+          addErrBox.textContent = msg;
+          addErrBox.classList.remove('hidden');
+          if (window.PthToast) PthToast.show(msg, 'error');
+          return;
+        }
+
+        addFormMemberIds.delete(member.id);
+        expandedMemberIds.add(member.id);
+        const ibInfo = data.account?.direct_partner_email ? ` (IB: ${data.account.direct_partner_email})` : '';
+        if (window.PthToast) {
+          PthToast.show(data.message || `Akun trading ${login} berhasil ditambahkan${ibInfo}.`, 'success');
+        }
+        await Promise.all([loadMembers(), loadLogs()]);
+      } catch (err) {
+        if (err.message !== 'ADMIN_UNAUTHORIZED') {
+          const msg = 'Terjadi kesalahan jaringan saat menambah akun trading.';
+          addErrBox.textContent = msg;
+          addErrBox.classList.remove('hidden');
+        }
+      } finally {
+        saveBtn.disabled = false;
+        loginInput.disabled = false;
+        saveBtn.textContent = origText;
+      }
+    });
+
+    addForm.appendChild(loginInput);
+    addForm.appendChild(saveBtn);
+    addForm.appendChild(cancelAddBtn);
+    addForm.appendChild(addErrBox);
+    wrap.appendChild(addForm);
 
     const subTable = document.createElement('table');
     subTable.className = 'sub-account-table';

@@ -11,7 +11,8 @@ router.get('/me', adminController.getSession);
 router.post('/logout', adminAuthRequired, csrfRequired, adminController.logout);
 
 router.get('/members', adminAuthRequired, adminController.listMembers);
-router.delete('/members/:id', adminAuthRequired, csrfRequired, adminController.deleteMember);
+router.post('/members/:vipId/accounts', adminAuthRequired, csrfRequired, adminController.addMemberAccount);
+router.delete('/members/:vipId', adminAuthRequired, csrfRequired, adminController.deleteMember);
 
 router.get('/logs', adminAuthRequired, adminController.listLogs);
 router.post('/logs/:id/recover', adminAuthRequired, csrfRequired, adminController.recoverLog);

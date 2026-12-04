@@ -3,7 +3,7 @@ const jwt = require('jsonwebtoken');
 const pool = require('../config/db');
 const { JWT_SECRET, SUPERADMIN_PASSWORD, VIP_CRON, WHATSAPP, isProd } = require('../config');
 const { audit } = require('../lib/audit');
-const { parseUtcTimestamp, toMysqlUtcDatetime } = require('../lib/validation');
+const { normalizeTradingAccountId, parseUtcTimestamp, toMysqlUtcDatetime } = require('../lib/validation');
 const { logInfo, logWarn, logError } = require('../lib/logger');
 const { issueCsrfCookie } = require('../middleware/csrf');
 const { ADMIN_TOKEN_COOKIE, verifyAdminCookie } = require('../middleware/auth');
@@ -194,7 +194,7 @@ async function listMembers(req, res) {
 }
 
 async function deleteMember(req, res) {
-  const memberId = parseInt(req.params.id, 10);
+  const memberId = parseInt(req.params.vipId || req.params.id, 10);
   if (!Number.isInteger(memberId) || memberId <= 0) {
     return res.status(400).json({
       error: 'INVALID_ID',
@@ -524,11 +524,130 @@ async function recoverLog(req, res) {
   }
 }
 
+async function addMemberAccount(req, res) {
+  const vipId = parseInt(req.params.vipId, 10);
+  if (!Number.isInteger(vipId) || vipId <= 0) {
+    return res.status(400).json({
+      error: 'INVALID_ID',
+      message: 'ID member tidak valid.'
+    });
+  }
+
+  const login = normalizeTradingAccountId(req.body?.login);
+  if (!login) {
+    return res.status(400).json({
+      error: 'INVALID_TRADING_ACCOUNT_ID',
+      message: 'Format ID Trading Account tidak valid. Masukkan nomor login akun trading Valetax (contoh: 2651000320).'
+    });
+  }
+
+  if (!valetaxService.isConfigured()) {
+    return res.status(500).json({
+      error: 'SERVICE_NOT_CONFIGURED',
+      message: 'Konfigurasi Valetax API belum lengkap.'
+    });
+  }
+
+  try {
+    const member = await valetaxVipModel.findById(vipId);
+    if (!member) {
+      return res.status(404).json({
+        error: 'MEMBER_NOT_FOUND',
+        message: 'Data member VIP tidak ditemukan.'
+      });
+    }
+
+    const existingAcc = await vipTradingAccountModel.findByLogin(login);
+    if (existingAcc) {
+      const sameMember = Number(existingAcc.vip_id) === Number(vipId);
+      return res.status(409).json({
+        error: 'TRADING_ACCOUNT_EXISTS',
+        message: sameMember
+          ? `ID Trading Account ${login} sudah terdaftar pada member ini.`
+          : `ID Trading Account ${login} sudah terdaftar pada member lain (VIP #${existingAcc.vip_id}).`
+      });
+    }
+
+    let metaRes;
+    try {
+      metaRes = await valetaxService.findMetaAccountByLogin(login);
+    } catch (valetaxErr) {
+      logError('ADMIN_ADD_ACCOUNT', `Error API Valetax untuk login ${login}: ${valetaxErr.message}`);
+      return res.status(502).json({
+        error: 'VALETAX_API_ERROR',
+        message: 'Gagal menghubungi server Valetax saat memvalidasi ID Trading Account.'
+      });
+    }
+
+    if (!metaRes.found || !metaRes.account) {
+      return res.status(404).json({
+        error: 'VALETAX_ACCOUNT_NOT_FOUND',
+        message: `ID Trading Account ${login} tidak ditemukan di jaringan IB Valetax.`
+      });
+    }
+
+    const meta = metaRes.account;
+    const parsedMetaMs = parseUtcTimestamp(meta.lastActivityDate);
+    const activityMs = parsedMetaMs !== null ? parsedMetaMs : Date.now();
+    const lastActivityAt = toMysqlUtcDatetime(activityMs);
+
+    const accountRecord = {
+      vip_id: vipId,
+      login,
+      account_email: meta.ownerEmail || null,
+      direct_partner_email: meta.directPartnerEmail || null,
+      partner_level: meta.level ?? null,
+      account_type: meta.accountType || null,
+      server: meta.server || null,
+      platform: meta.platform || null,
+      currency: meta.currency || null,
+      balance: meta.balance,
+      equity: meta.equity,
+      is_monitored: 1,
+      last_activity_at: lastActivityAt
+    };
+
+    await vipTradingAccountModel.upsertAccount(null, accountRecord);
+
+    const prevMemberMs = parseUtcTimestamp(member.last_activity_at);
+    if (prevMemberMs === null || activityMs > prevMemberMs) {
+      await valetaxVipModel.updateLastActivityAt(null, vipId, lastActivityAt);
+    }
+
+    const mType = member.member_type || 'asli';
+    await audit(req, {
+      action: 'ADMIN_ADD_TRADING_ACCOUNT',
+      event_type: null,
+      revocation_reason: 'none',
+      email: member.email,
+      phone_number: member.phone_number || null,
+      trading_account_id: login,
+      member_type: mType,
+      discord_id: member.discord_id,
+      description: `Superadmin menambahkan akun trading ${login} ke member ${member.email} (${mType}) | owner=${meta.ownerEmail || '-'} | IB=${meta.directPartnerEmail || '-'} (Level ${meta.level ?? '-'}) | server=${meta.server || '-'}`
+    });
+
+    const ibLabel = meta.directPartnerEmail || 'tidak diketahui';
+    return res.status(201).json({
+      success: true,
+      message: `Akun trading ${login} berhasil ditambahkan (IB: ${ibLabel}).`,
+      account: accountRecord
+    });
+  } catch (err) {
+    logError('ADMIN_ADD_ACCOUNT', `Gagal menambah akun ${login} untuk VIP #${vipId}: ${err.message}`);
+    return res.status(500).json({
+      error: 'SERVER_ERROR',
+      message: 'Terjadi kesalahan saat menambahkan akun trading.'
+    });
+  }
+}
+
 module.exports = {
   login,
   getSession,
   logout,
   listMembers,
+  addMemberAccount,
   deleteMember,
   listLogs,
   recoverLog
