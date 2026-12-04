@@ -2,11 +2,18 @@ const crypto = require('crypto');
 const jwt = require('jsonwebtoken');
 const pool = require('../config/db');
 const { JWT_SECRET, isProd, WHATSAPP } = require('../config');
-const { isValidEmail, normalizePhoneNumber, normalizeTradingAccountId } = require('../lib/validation');
+const {
+  isValidEmail,
+  normalizePhoneNumber,
+  normalizeTradingAccountId,
+  parseUtcTimestamp,
+  toMysqlUtcDatetime
+} = require('../lib/validation');
 const { audit } = require('../lib/audit');
 const { logInfo, logWarn, logError } = require('../lib/logger');
 const { issueCsrfCookie } = require('../middleware/csrf');
 const valetaxVipModel = require('../models/valetaxVip.model');
+const vipTradingAccountModel = require('../models/vipTradingAccount.model');
 const discordService = require('../services/discord.service');
 const valetaxService = require('../services/valetax.service');
 const telegramService = require('../services/telegram.service');
@@ -153,6 +160,40 @@ function vipLogout(req, res) {
   return res.json({ success: true });
 }
 
+function buildMetaAccountRecord(metaAcc, login, lastActivityAt) {
+  return {
+    login,
+    account_email: metaAcc.ownerEmail || null,
+    direct_partner_email: metaAcc.directPartnerEmail || null,
+    partner_level: metaAcc.level ?? null,
+    account_type: metaAcc.accountType,
+    server: metaAcc.server,
+    platform: metaAcc.platform,
+    currency: metaAcc.currency,
+    balance: metaAcc.balance,
+    equity: metaAcc.equity,
+    is_monitored: 1,
+    last_activity_at: lastActivityAt
+  };
+}
+
+async function resolveAsliAccounts(client, fallbackLogin, lastActivityAt, prefetchedMetaMap = null) {
+  const apiAccounts = Array.isArray(client.tradingAccounts) ? client.tradingAccounts : [];
+  if (apiAccounts.length > 0) {
+    return valetaxService.enrichTradingAccountsWithMeta(apiAccounts, {
+      ownerEmailFallback: client.email,
+      lastActivityAt,
+      prefetchedMetaMap
+    });
+  }
+
+  return valetaxService.enrichTradingAccountsWithMeta([{ login: fallbackLogin }], {
+    ownerEmailFallback: client.email,
+    lastActivityAt,
+    prefetchedMetaMap
+  });
+}
+
 async function verifyValetaxVip(req, res) {
   const { email, phone_number, trading_account_id } = req.body || {};
   const emailNorm = typeof email === 'string' ? email.trim().toLowerCase() : '';
@@ -176,7 +217,7 @@ async function verifyValetaxVip(req, res) {
   if (!phoneNorm) {
     return res.status(400).json({
       error: 'INVALID_PHONE_NUMBER',
-      message: 'Format nomor telepon tidak valid. Gunakan nomor HP Indonesia aktif (contoh: 081234567890 atau +6281234567890).'
+      message: 'Format nomor telepon tidak valid. Gunakan nomor HP Indonesia aktif (contoh: 081234567890 atau 6281234567890).'
     });
   }
 
@@ -191,12 +232,12 @@ async function verifyValetaxVip(req, res) {
   const discordUser = req.vipDiscord;
 
   try {
-    // 1. Cek terlebih dahulu di tb_valetax_vip apakah email sudah pernah diklaim
-    const existingClaim = await valetaxVipModel.findByEmail(emailNorm);
-    if (existingClaim) {
+    // 1. Cek cepat duplikasi email input di tb_valetax_vip
+    const existingInputClaim = await valetaxVipModel.findByEmail(emailNorm);
+    if (existingInputClaim) {
       logWarn(
         'VIP_VERIFY',
-        `Penolakan klaim duplikat: email ${emailNorm} sudah pernah dipakai (discord_id lama: ${existingClaim.discord_id}, baru: ${discordUser.id})`
+        `Penolakan klaim duplikat: email ${emailNorm} sudah pernah dipakai (discord_id lama: ${existingInputClaim.discord_id}, baru: ${discordUser.id})`
       );
       return res.status(409).json({
         error: 'EMAIL_ALREADY_CLAIMED',
@@ -204,20 +245,67 @@ async function verifyValetaxVip(req, res) {
       });
     }
 
-    // 2. Cek ke API Partner Valetax (email terlebih dahulu, lalu fallback cek trading_account_id)
-    let valetaxResult;
+    // 2. Alur verifikasi dua arah + Reverse Lookup:
+    //    (a) findByEmail(input_email) -> Member Asli ('asli') + lookup findByMetaAccount tiap akun
+    //    (b) Jika gagal: findByMetaAccount(input_login) -> ambil real_email -> reverse lookup findByEmail(real_email):
+    //        - Jika real_email lolos findByEmail -> Member Asli ('asli') dengan real_email + semua akunnya
+    //        - Jika real_email tidak lolos findByEmail -> Member Titipan ('titipan') dengan real_email + 1 akun login
+    let memberType = null;
+    let officialEmail = null;
+    let lastActivityAt = null;
+    let accountsToStore = [];
+
     try {
-      valetaxResult = await valetaxService.findClientByEmail(emailNorm, tradingAccountNorm);
+      const emailResult = await valetaxService.findClientByEmail(emailNorm);
+      if (emailResult.found && emailResult.client) {
+        memberType = 'asli';
+        officialEmail = emailResult.client.email;
+        const parsedMs = parseUtcTimestamp(emailResult.client.lastActivityDate);
+        lastActivityAt = parsedMs !== null ? toMysqlUtcDatetime(parsedMs) : null;
+        accountsToStore = await resolveAsliAccounts(emailResult.client, tradingAccountNorm, lastActivityAt);
+      } else {
+        const metaResult = await valetaxService.findMetaAccountByLogin(tradingAccountNorm);
+        if (metaResult.found && metaResult.account) {
+          const metaAcc = metaResult.account;
+          const realEmail = metaAcc.ownerEmail;
+          officialEmail = realEmail;
+
+          // Reverse lookup pemilik asli ke findByEmail
+          const reverseEmailResult = await valetaxService.findClientByEmail(realEmail);
+          if (reverseEmailResult.found && reverseEmailResult.client) {
+            memberType = 'asli';
+            officialEmail = reverseEmailResult.client.email;
+            const parsedMs = parseUtcTimestamp(reverseEmailResult.client.lastActivityDate);
+            lastActivityAt = parsedMs !== null ? toMysqlUtcDatetime(parsedMs) : null;
+
+            const prefetchedMap = new Map([[tradingAccountNorm, metaAcc]]);
+            accountsToStore = await resolveAsliAccounts(
+              reverseEmailResult.client,
+              tradingAccountNorm,
+              lastActivityAt,
+              prefetchedMap
+            );
+          } else {
+            memberType = 'titipan';
+            const parsedMetaMs = parseUtcTimestamp(metaAcc.lastActivityDate);
+            lastActivityAt = toMysqlUtcDatetime(parsedMetaMs !== null ? parsedMetaMs : Date.now());
+            accountsToStore = [buildMetaAccountRecord(metaAcc, tradingAccountNorm, lastActivityAt)];
+          }
+        }
+      }
     } catch (valetaxErr) {
-      logError('VIP_VERIFY', `Error API Valetax untuk ${emailNorm}: ${valetaxErr.message}`);
+      logError('VIP_VERIFY', `Error API Valetax untuk ${emailNorm} / ${tradingAccountNorm}: ${valetaxErr.message}`);
       return res.status(502).json({
         error: 'VALETAX_API_ERROR',
         message: 'Gagal menghubungi server Valetax saat ini. Silakan coba beberapa saat lagi.'
       });
     }
 
-    if (!valetaxResult.found) {
-      logWarn('VIP_VERIFY', `Email/Akun trading tidak terafiliasi di IB Valetax: ${emailNorm} / ${tradingAccountNorm} (discord_id: ${discordUser.id})`);
+    if (!memberType || !officialEmail) {
+      logWarn(
+        'VIP_VERIFY',
+        `Email & Trading Account tidak terafiliasi di IB Valetax: ${emailNorm} / ${tradingAccountNorm} (discord_id: ${discordUser.id})`
+      );
       await audit(req, {
         action: 'VALETAX_VIP_NOT_FOUND',
         event_type: null,
@@ -225,8 +313,9 @@ async function verifyValetaxVip(req, res) {
         email: emailNorm,
         phone_number: phoneNorm,
         trading_account_id: tradingAccountNorm,
+        member_type: null,
         discord_id: discordUser.id,
-        description: `Verifikasi VIP ditolak (email dan ID trading account tidak terdaftar di IB Valetax): ${emailNorm} | Acc: ${tradingAccountNorm} | Discord: ${discordUser.username} (${discordUser.id})`
+        description: `Verifikasi VIP ditolak (email maupun ID trading account tidak terdaftar di IB Valetax): ${emailNorm} | Acc: ${tradingAccountNorm} | Discord: ${discordUser.username} (${discordUser.id})`
       });
       return res.status(404).json({
         error: 'VALETAX_EMAIL_NOT_FOUND',
@@ -234,23 +323,42 @@ async function verifyValetaxVip(req, res) {
       });
     }
 
-    // 3. Simpan ke tb_valetax_vip & assign role Discord MAS VIP secara atomik via transaksi
+    // Pastikan officialEmail (hasil reverse lookup) juga belum pernah diklaim
+    if (officialEmail !== emailNorm) {
+      const existingOfficialClaim = await valetaxVipModel.findByEmail(officialEmail);
+      if (existingOfficialClaim) {
+        logWarn(
+          'VIP_VERIFY',
+          `Penolakan klaim duplikat via reverse lookup: email resmi ${officialEmail} (input: ${emailNorm}) sudah pernah dipakai (discord_id lama: ${existingOfficialClaim.discord_id}, baru: ${discordUser.id})`
+        );
+        return res.status(409).json({
+          error: 'EMAIL_ALREADY_CLAIMED',
+          message: 'Akun Valetax pemilik ID Trading ini sudah pernah digunakan untuk verifikasi VIP dan tidak dapat dipakai lebih dari satu kali.'
+        });
+      }
+    }
+
+    // 3. Simpan ke tb_valetax_vip, tb_vip_trading_accounts, & assign role Discord MAS VIP secara atomik
     const conn = await pool.getConnection();
     let txStarted = false;
     try {
       await conn.beginTransaction();
       txStarted = true;
 
-      await valetaxVipModel.insertClaim(conn, {
-        email: emailNorm,
+      const vipId = await valetaxVipModel.insertClaim(conn, {
+        email: officialEmail,
         phone_number: phoneNorm,
         trading_account_id: tradingAccountNorm,
+        member_type: memberType,
+        last_activity_at: lastActivityAt,
         discord_id: discordUser.id
       });
 
+      await vipTradingAccountModel.upsertManyForVip(conn, vipId, accountsToStore);
+
       await discordService.assignVipRole(
         discordUser.id,
-        `MAS VIP Valetax verified (${emailNorm})`
+        `MAS VIP Valetax verified (${memberType}: ${officialEmail})`
       );
 
       await conn.commit();
@@ -261,7 +369,7 @@ async function verifyValetaxVip(req, res) {
       }
 
       if (txErr.code === 'ER_DUP_ENTRY') {
-        logWarn('VIP_VERIFY', `Race condition duplikat email ${emailNorm} ditolak oleh unique key`);
+        logWarn('VIP_VERIFY', `Race condition duplikat email ${officialEmail} ditolak oleh unique key`);
         return res.status(409).json({
           error: 'EMAIL_ALREADY_CLAIMED',
           message: 'Email ini sudah pernah digunakan untuk verifikasi VIP dan tidak dapat dipakai lebih dari satu kali.'
@@ -299,17 +407,18 @@ async function verifyValetaxVip(req, res) {
 
     logInfo(
       'VIP_VERIFY',
-      `Verifikasi MAS VIP berhasil (${valetaxResult.matchedBy || 'email'}): ${emailNorm} | Acc: ${tradingAccountNorm} | ${phoneNorm} -> Discord ${discordUser.username} (${discordUser.id})`
+      `Verifikasi MAS VIP berhasil (member_type=${memberType}): ${officialEmail} (input=${emailNorm}) | Acc: ${tradingAccountNorm} (${accountsToStore.length} akun) | ${phoneNorm} -> Discord ${discordUser.username} (${discordUser.id})`
     );
     await audit(req, {
       action: 'VALETAX_VIP_CLAIMED',
       event_type: 'joined',
       revocation_reason: 'none',
-      email: emailNorm,
+      email: officialEmail,
       phone_number: phoneNorm,
       trading_account_id: tradingAccountNorm,
+      member_type: memberType,
       discord_id: discordUser.id,
-      description: `Role MAS VIP diberikan (via ${valetaxResult.matchedBy || 'email'}) untuk ${emailNorm} | Trading ID: ${tradingAccountNorm} | Telp: ${phoneNorm} -> Discord ${discordUser.username} (${discordUser.id})`
+      description: `Role MAS VIP diberikan (member_type=${memberType}) untuk ${officialEmail} (input: ${emailNorm}) | Trading ID: ${tradingAccountNorm} (${accountsToStore.length} akun) | Telp: ${phoneNorm} -> Discord ${discordUser.username} (${discordUser.id})`
     });
 
     // 4. Buat single-use invite link Telegram & kirim DM Discord berisi Link Button (non-blocking)
@@ -352,9 +461,10 @@ async function verifyValetaxVip(req, res) {
         action: 'VALETAX_VIP_DM_FAILED',
         event_type: null,
         revocation_reason: 'none',
-        email: emailNorm,
+        email: officialEmail,
         phone_number: phoneNorm,
         trading_account_id: tradingAccountNorm,
+        member_type: memberType,
         discord_id: discordUser.id,
         description: `Verifikasi & role VIP berhasil, tetapi DM undangan gagal (${dmErr.code || 'ERR'}): ${dmErr.message}`
       });
@@ -363,9 +473,11 @@ async function verifyValetaxVip(req, res) {
     return res.json({
       success: true,
       message: 'Verifikasi berhasil! Role MAS VIP telah diberikan ke akun Discord Anda.',
-      email: emailNorm,
+      email: officialEmail,
       phone_number: phoneNorm,
       trading_account_id: tradingAccountNorm,
+      member_type: memberType,
+      accounts_count: accountsToStore.length,
       discord_id: discordUser.id,
       dm_sent: dmSent,
       dm_note: dmNote || null

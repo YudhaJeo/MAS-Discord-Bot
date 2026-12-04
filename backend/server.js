@@ -16,6 +16,7 @@ async function verifyDatabase() {
         email varchar(190) DEFAULT NULL,
         phone_number varchar(20) DEFAULT NULL,
         trading_account_id varchar(64) DEFAULT NULL,
+        member_type enum('asli','titipan') DEFAULT NULL,
         discord_id varchar(32) DEFAULT NULL,
         description text NOT NULL,
         ip_address varchar(64) DEFAULT NULL,
@@ -28,7 +29,8 @@ async function verifyDatabase() {
         KEY idx_created_at (created_at),
         KEY idx_phone_number (phone_number),
         KEY idx_event_type (event_type),
-        KEY idx_revocation_reason (revocation_reason)
+        KEY idx_revocation_reason (revocation_reason),
+        KEY idx_member_type (member_type)
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
     `);
     logInfo('DB', 'MySQL connection & audit table verified');

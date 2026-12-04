@@ -1,16 +1,21 @@
 const crypto = require('crypto');
 const jwt = require('jsonwebtoken');
 const pool = require('../config/db');
-const { JWT_SECRET, SUPERADMIN_PASSWORD, isProd } = require('../config');
+const { JWT_SECRET, SUPERADMIN_PASSWORD, VIP_CRON, WHATSAPP, isProd } = require('../config');
 const { audit } = require('../lib/audit');
+const { parseUtcTimestamp, toMysqlUtcDatetime } = require('../lib/validation');
 const { logInfo, logWarn, logError } = require('../lib/logger');
 const { issueCsrfCookie } = require('../middleware/csrf');
 const { ADMIN_TOKEN_COOKIE, verifyAdminCookie } = require('../middleware/auth');
 const valetaxVipModel = require('../models/valetaxVip.model');
+const vipTradingAccountModel = require('../models/vipTradingAccount.model');
 const vipAuditLogModel = require('../models/vipAuditLog.model');
 const discordService = require('../services/discord.service');
+const valetaxService = require('../services/valetax.service');
+const telegramService = require('../services/telegram.service');
 
 const ADMIN_SESSION_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours (1 day)
+const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
 const ADMIN_COOKIE_OPTS = {
   httpOnly: true,
@@ -90,10 +95,94 @@ function logout(req, res) {
 
 async function listMembers(req, res) {
   try {
-    const members = await valetaxVipModel.listMembersForAdmin();
+    const [members, accountRows, auditSummaryRows] = await Promise.all([
+      valetaxVipModel.listMembersForAdmin(),
+      vipTradingAccountModel.listAllForAdmin(),
+      pool.query(
+        `SELECT
+          SUM(CASE WHEN event_type = 'joined' AND created_at >= DATE_SUB(NOW(), INTERVAL 7 DAY) THEN 1 ELSE 0 END) AS joined_7d,
+          SUM(CASE WHEN event_type = 'revoked' AND revocation_reason = 'admin_manual' THEN 1 ELSE 0 END) AS revoked_admin_total,
+          SUM(CASE WHEN event_type = 'revoked' AND revocation_reason = 'system_inactive_14d' THEN 1 ELSE 0 END) AS revoked_cron_total,
+          SUM(CASE WHEN event_type = 'recovered' THEN 1 ELSE 0 END) AS recovered_total
+         FROM tb_vip_audit_logs`
+      ).then(([rows]) => rows[0] || {})
+    ]);
+
+    const accountsByVip = new Map();
+    for (const acc of accountRows) {
+      if (!accountsByVip.has(acc.vip_id)) {
+        accountsByVip.set(acc.vip_id, []);
+      }
+      accountsByVip.get(acc.vip_id).push(acc);
+    }
+
+    const nowMs = Date.now();
+    let asliCount = 0;
+    let titipanCount = 0;
+    let totalAccounts = 0;
+    let totalBalance = 0;
+    let approachingInactiveCount = 0;
+    let inactiveCount = 0;
+
+    const enrichedMembers = members.map((m) => {
+      const mType = m.member_type === 'titipan' ? 'titipan' : 'asli';
+      if (mType === 'titipan') titipanCount += 1;
+      else asliCount += 1;
+
+      const accounts = accountsByVip.get(m.id) || [];
+      totalAccounts += accounts.length;
+      let memberBalance = 0;
+      for (const acc of accounts) {
+        const b = acc.balance != null ? Number(acc.balance) : 0;
+        if (Number.isFinite(b)) {
+          memberBalance += b;
+          totalBalance += b;
+        }
+      }
+
+      const lastMs = parseUtcTimestamp(m.last_activity_at);
+      const inactiveDays = lastMs !== null ? Math.max(0, Math.floor((nowMs - lastMs) / MS_PER_DAY)) : null;
+      if (inactiveDays !== null) {
+        if (inactiveDays >= VIP_CRON.inactiveDays) inactiveCount += 1;
+        else if (inactiveDays >= Math.max(1, VIP_CRON.inactiveDays - 4)) approachingInactiveCount += 1;
+      }
+
+      return {
+        ...m,
+        member_type: mType,
+        accounts,
+        accounts_count: accounts.length,
+        total_balance: Number(memberBalance.toFixed(2)),
+        inactive_days: inactiveDays
+      };
+    });
+
     return res.json({
-      members,
-      total: members.length
+      members: enrichedMembers,
+      total: enrichedMembers.length,
+      stats: {
+        total_active: enrichedMembers.length,
+        asli_count: asliCount,
+        titipan_count: titipanCount,
+        total_accounts: totalAccounts,
+        total_balance: Number(totalBalance.toFixed(2)),
+        approaching_inactive_count: approachingInactiveCount,
+        inactive_count: inactiveCount,
+        joined_7d: Number(auditSummaryRows.joined_7d || 0),
+        revoked_admin_total: Number(auditSummaryRows.revoked_admin_total || 0),
+        revoked_cron_total: Number(auditSummaryRows.revoked_cron_total || 0),
+        recovered_total: Number(auditSummaryRows.recovered_total || 0)
+      },
+      system: {
+        cron_enabled: VIP_CRON.enabled,
+        cron_schedule: VIP_CRON.schedule,
+        cron_timezone: VIP_CRON.timezone,
+        inactive_days_limit: VIP_CRON.inactiveDays,
+        discord_bot_ready: discordService.isBotConfigured(),
+        valetax_ready: valetaxService.isConfigured(),
+        telegram_ready: telegramService.isConfigured(),
+        whatsapp_ready: Boolean(WHATSAPP.vipGroupUrl)
+      }
     });
   } catch (err) {
     logError('ADMIN_MEMBERS', `Gagal memuat daftar member VIP: ${err.message}`);
@@ -183,6 +272,7 @@ async function deleteMember(req, res) {
       conn.release();
     }
 
+    const mType = member.member_type || 'asli';
     await audit(req, {
       action: 'ADMIN_VIP_REVOKED',
       event_type: 'revoked',
@@ -190,10 +280,11 @@ async function deleteMember(req, res) {
       email: member.email,
       phone_number: member.phone_number || null,
       trading_account_id: member.trading_account_id || null,
+      member_type: mType,
       discord_id: member.discord_id,
       description: leftGuild
-        ? `Superadmin menghapus data VIP (${member.email}) & user sudah keluar dari server Discord (${member.discord_id}).`
-        : `Superadmin menghapus data VIP (${member.email}) dan mencabut role MAS VIP Discord (${member.discord_id}).`
+        ? `Superadmin menghapus data VIP (${member.email}, ${mType}) & user sudah keluar dari server Discord (${member.discord_id}).`
+        : `Superadmin menghapus data VIP (${member.email}, ${mType}) dan mencabut role MAS VIP Discord (${member.discord_id}).`
     });
 
     return res.json({
@@ -244,6 +335,50 @@ async function listLogs(req, res) {
   }
 }
 
+async function fetchAccountsForRecover(logEntry, nowUtcStr) {
+  const mType = logEntry.member_type === 'titipan' ? 'titipan' : 'asli';
+  const fallback = logEntry.trading_account_id
+    ? [{ login: logEntry.trading_account_id, is_monitored: 1, last_activity_at: nowUtcStr }]
+    : [];
+
+  try {
+    if (mType === 'asli' && valetaxService.isConfigured()) {
+      const res = await valetaxService.findClientByEmail(logEntry.email);
+      if (res.found && res.client && Array.isArray(res.client.tradingAccounts) && res.client.tradingAccounts.length > 0) {
+        return valetaxService.enrichTradingAccountsWithMeta(res.client.tradingAccounts, {
+          ownerEmailFallback: res.client.email || logEntry.email,
+          lastActivityAt: nowUtcStr
+        });
+      }
+    } else if (mType === 'titipan' && logEntry.trading_account_id && valetaxService.isConfigured()) {
+      const res = await valetaxService.findMetaAccountByLogin(logEntry.trading_account_id);
+      if (res.found && res.account) {
+        const meta = res.account;
+        return [
+          {
+            login: logEntry.trading_account_id,
+            account_email: meta.ownerEmail || null,
+            direct_partner_email: meta.directPartnerEmail || null,
+            partner_level: meta.level ?? null,
+            account_type: meta.accountType,
+            server: meta.server,
+            platform: meta.platform,
+            currency: meta.currency,
+            balance: meta.balance,
+            equity: meta.equity,
+            is_monitored: 1,
+            last_activity_at: nowUtcStr
+          }
+        ];
+      }
+    }
+  } catch (err) {
+    logWarn('ADMIN_RECOVER', `Sync akun trading dari Valetax saat recover gagal (${err.message}); menggunakan fallback lokal.`);
+  }
+
+  return fallback;
+}
+
 async function recoverLog(req, res) {
   const logId = parseInt(req.params.id, 10);
   if (!Number.isInteger(logId) || logId <= 0) {
@@ -291,6 +426,10 @@ async function recoverLog(req, res) {
       });
     }
 
+    const mType = logEntry.member_type === 'titipan' ? 'titipan' : 'asli';
+    const nowUtcStr = toMysqlUtcDatetime(Date.now());
+    const accountsToRestore = await fetchAccountsForRecover(logEntry, nowUtcStr);
+
     const conn = await pool.getConnection();
     let txStarted = false;
 
@@ -298,12 +437,18 @@ async function recoverLog(req, res) {
       await conn.beginTransaction();
       txStarted = true;
 
-      await valetaxVipModel.insertClaim(conn, {
+      const vipId = await valetaxVipModel.insertClaim(conn, {
         email: logEntry.email,
         phone_number: logEntry.phone_number || null,
         trading_account_id: logEntry.trading_account_id || null,
+        member_type: mType,
+        last_activity_at: nowUtcStr,
         discord_id: logEntry.discord_id
       });
+
+      if (accountsToRestore.length > 0) {
+        await vipTradingAccountModel.upsertManyForVip(conn, vipId, accountsToRestore);
+      }
 
       await discordService.assignVipRole(
         logEntry.discord_id,
@@ -361,8 +506,9 @@ async function recoverLog(req, res) {
       email: logEntry.email,
       phone_number: logEntry.phone_number || null,
       trading_account_id: logEntry.trading_account_id || null,
+      member_type: mType,
       discord_id: logEntry.discord_id,
-      description: `Superadmin memulihkan akses VIP & role Discord untuk ${logEntry.email} (${logEntry.discord_id}) dari log #${logEntry.id}.`
+      description: `Superadmin memulihkan akses VIP (${mType}) & role Discord untuk ${logEntry.email} (${logEntry.discord_id}) dari log #${logEntry.id}.`
     });
 
     return res.json({

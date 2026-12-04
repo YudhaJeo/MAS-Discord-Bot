@@ -14,6 +14,7 @@ async function audit(
     email = null,
     phone_number = null,
     trading_account_id = null,
+    member_type = null,
     discord_id = null,
     description
   }
@@ -21,7 +22,10 @@ async function audit(
   const ip = req ? (req.ip || req.socket?.remoteAddress || 'unknown') : 'cron';
 
   try {
-    logInfo('AUDIT', `${action} | event=${event_type || '-'} | reason=${revocation_reason} | ip=${ip} | ${description}`);
+    logInfo(
+      'AUDIT',
+      `${action} | event=${event_type || '-'} | reason=${revocation_reason} | type=${member_type || '-'} | ip=${ip} | ${description}`
+    );
   } catch (_) {
     // Ignore logger errors
   }
@@ -29,8 +33,8 @@ async function audit(
   try {
     await pool.query(
       `INSERT INTO tb_vip_audit_logs
-        (action, event_type, revocation_reason, email, phone_number, trading_account_id, discord_id, description, ip_address)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        (action, event_type, revocation_reason, email, phone_number, trading_account_id, member_type, discord_id, description, ip_address)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         String(action).slice(0, 64),
         event_type,
@@ -38,6 +42,7 @@ async function audit(
         email,
         phone_number,
         trading_account_id,
+        member_type,
         discord_id ? String(discord_id) : null,
         String(description || ''),
         ip

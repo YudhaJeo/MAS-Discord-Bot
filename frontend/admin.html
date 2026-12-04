@@ -4,7 +4,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Superadmin Dashboard — Modern Analyst Society</title>
+  <title>Superadmin Command Center — Modern Analyst Society</title>
 
   <link rel="icon" type="image/png" href="/assets/logo.png">
 
@@ -18,9 +18,9 @@
 
   <style>
     .admin-shell {
-      max-width: 1200px;
+      max-width: 1320px;
       margin: 0 auto;
-      padding: 28px 20px 64px;
+      padding: 26px 20px 64px;
       min-height: 100vh;
     }
 
@@ -30,7 +30,7 @@
       align-items: center;
       justify-content: space-between;
       gap: 16px;
-      margin-bottom: 20px;
+      margin-bottom: 14px;
     }
 
     .admin-brand {
@@ -54,6 +54,99 @@
       border: 1px solid rgba(201, 162, 39, 0.35);
       border-radius: 999px;
       padding: 6px 12px;
+    }
+
+    .health-strip {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 18px;
+    }
+
+    .health-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 10px;
+      border-radius: 999px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      background: rgba(0, 0, 0, 0.32);
+      border: 1px solid rgba(201, 162, 39, 0.2);
+      color: var(--text-muted);
+    }
+
+    .health-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--text-dim);
+      flex-shrink: 0;
+    }
+
+    .health-pill.ok .health-dot {
+      background: var(--success);
+      box-shadow: 0 0 8px rgba(78, 194, 127, 0.7);
+    }
+
+    .health-pill.warn .health-dot {
+      background: var(--warning);
+    }
+
+    .health-pill.err .health-dot {
+      background: var(--danger);
+    }
+
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+
+    @media (max-width: 1020px) {
+      .kpi-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+
+    @media (max-width: 560px) {
+      .kpi-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .kpi-card {
+      background: rgba(0, 0, 0, 0.32);
+      border: 1px solid rgba(201, 162, 39, 0.22);
+      border-radius: var(--radius-md);
+      padding: 14px 16px;
+    }
+
+    .kpi-label {
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      margin-bottom: 6px;
+    }
+
+    .kpi-value {
+      font-family: var(--font-mono);
+      font-size: 1.55rem;
+      font-weight: 700;
+      color: var(--gold-bright);
+      line-height: 1.15;
+    }
+
+    .kpi-sub {
+      margin-top: 8px;
+      font-size: 11.5px;
+      color: var(--text-dim);
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
     }
 
     .tab-bar {
@@ -93,7 +186,15 @@
       align-items: center;
       justify-content: space-between;
       gap: 12px;
-      margin-bottom: 16px;
+      margin-bottom: 14px;
+    }
+
+    .member-filter-bar {
+      display: grid;
+      grid-template-columns: 2fr 1fr auto;
+      gap: 10px;
+      align-items: end;
+      margin-bottom: 14px;
     }
 
     .filter-grid {
@@ -117,13 +218,15 @@
     }
 
     @media (max-width: 960px) {
-      .filter-grid {
+      .filter-grid,
+      .member-filter-bar {
         grid-template-columns: 1fr 1fr;
       }
     }
 
     @media (max-width: 600px) {
-      .filter-grid {
+      .filter-grid,
+      .member-filter-bar {
         grid-template-columns: 1fr;
       }
     }
@@ -147,10 +250,10 @@
     }
 
     .admin-table td {
-      padding: 10px 12px;
+      padding: 11px 12px;
       border-bottom: 1px solid rgba(201, 162, 39, 0.12);
       color: var(--text);
-      vertical-align: middle;
+      vertical-align: top;
     }
 
     .admin-table tbody tr:hover {
@@ -168,28 +271,67 @@
       white-space: nowrap;
     }
 
-    .badge-joined {
+    .badge-joined,
+    .badge-asli {
       background: rgba(78, 194, 127, 0.14);
       border: 1px solid rgba(78, 194, 127, 0.45);
       color: #9ae6b9;
     }
 
-    .badge-revoked {
+    .badge-revoked,
+    .badge-danger {
       background: rgba(226, 104, 92, 0.14);
       border: 1px solid rgba(226, 104, 92, 0.45);
       color: #f6b2ab;
     }
 
-    .badge-recovered {
+    .badge-recovered,
+    .badge-titipan {
       background: rgba(201, 162, 39, 0.18);
       border: 1px solid rgba(201, 162, 39, 0.5);
       color: var(--gold-bright);
+    }
+
+    .badge-warn {
+      background: rgba(232, 165, 61, 0.16);
+      border: 1px solid rgba(232, 165, 61, 0.48);
+      color: #f6c978;
     }
 
     .badge-neutral {
       background: rgba(255, 255, 255, 0.06);
       border: 1px solid rgba(255, 255, 255, 0.14);
       color: var(--text-muted);
+    }
+
+    .acc-list {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .acc-pill {
+      display: inline-flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      padding: 3px 8px;
+      border-radius: 6px;
+      background: rgba(0, 0, 0, 0.35);
+      border: 1px solid rgba(201, 162, 39, 0.18);
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    .acc-pill strong {
+      color: var(--text);
+    }
+
+    .sub-meta {
+      font-size: 11.5px;
+      color: var(--text-dim);
+      margin-top: 3px;
     }
 
     .btn-sm {
@@ -250,6 +392,63 @@
       background: var(--panel-solid);
       color: var(--text);
     }
+
+    .account-detail-row > td {
+      background: rgba(8, 7, 4, 0.72);
+      padding: 12px 16px 16px;
+      border-bottom: 1px solid rgba(201, 162, 39, 0.28);
+    }
+
+    .account-detail-wrap {
+      border: 1px solid rgba(201, 162, 39, 0.25);
+      border-radius: var(--radius-sm);
+      background: rgba(20, 16, 10, 0.78);
+      overflow-x: auto;
+    }
+
+    .account-detail-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 8px 12px;
+      border-bottom: 1px solid rgba(201, 162, 39, 0.18);
+      font-size: 12px;
+      color: var(--gold-bright);
+      font-family: var(--font-mono);
+    }
+
+    .sub-account-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12px;
+    }
+
+    .sub-account-table th {
+      padding: 7px 10px;
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-muted);
+      border-bottom: 1px solid rgba(201, 162, 39, 0.16);
+      white-space: nowrap;
+    }
+
+    .sub-account-table td {
+      padding: 8px 10px;
+      border-bottom: 1px solid rgba(201, 162, 39, 0.08);
+      vertical-align: middle;
+    }
+
+    .sub-account-table tr:last-child td {
+      border-bottom: none;
+    }
+
+    .action-stack {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
   </style>
 </head>
 
@@ -267,7 +466,7 @@
             <img class="brand-logo-sm" src="/assets/logo.png" alt="MAS" width="44" height="44">
             <div>
               <p class="eyebrow" style="margin:0;">Modern Analyst Society</p>
-              <h1 style="margin:2px 0 0;font-size:1.55rem;">Dashboard Superadmin VIP</h1>
+              <h1 style="margin:2px 0 0;font-size:1.55rem;">Superadmin Monitoring Console</h1>
             </div>
           </div>
 
@@ -275,6 +474,34 @@
             <span id="adminSessionExpiry" class="session-pill">Sesi aktif</span>
             <a href="/" class="btn btn-ghost btn-sm">Halaman Verifikasi</a>
             <button id="adminLogoutBtn" type="button" class="btn btn-ghost btn-sm">Logout</button>
+          </div>
+        </div>
+
+        <div id="systemHealthStrip" class="health-strip" aria-label="Status Layanan"></div>
+
+        <div class="kpi-grid" aria-label="Ringkasan Monitoring VIP">
+          <div class="kpi-card">
+            <div class="kpi-label">Member VIP Aktif</div>
+            <div id="kpiTotalActive" class="kpi-value">-</div>
+            <div id="kpiMemberBreakdown" class="kpi-sub">Memuat...</div>
+          </div>
+
+          <div class="kpi-card">
+            <div class="kpi-label">Akun &amp; Saldo Terpantau</div>
+            <div id="kpiTotalBalance" class="kpi-value">-</div>
+            <div id="kpiAccountsSub" class="kpi-sub">Memuat...</div>
+          </div>
+
+          <div class="kpi-card">
+            <div class="kpi-label">Monitoring Inaktivitas (14h)</div>
+            <div id="kpiAtRisk" class="kpi-value">-</div>
+            <div id="kpiActivitySub" class="kpi-sub">Memuat...</div>
+          </div>
+
+          <div class="kpi-card">
+            <div class="kpi-label">Statistik Riwayat &amp; Audit</div>
+            <div id="kpiJoined7d" class="kpi-value">-</div>
+            <div id="kpiAuditSub" class="kpi-sub">Memuat...</div>
           </div>
         </div>
 
@@ -295,22 +522,49 @@
             <div>
               <h2 style="margin:0;font-size:1.15rem;">Member VIP Aktif (<span id="membersTotalCount">0</span>)</h2>
               <p class="muted" style="margin:4px 0 0;">
-                Daftar user yang saat ini terverifikasi dan memiliki role MAS VIP. Penghapusan akan mencabut role Discord.
+                Monitoring member asli &amp; titipan beserta detail afiliasi akun trading. Klik Detail Akun untuk melihat rincian tiap akun.
               </p>
             </div>
-            <button id="refreshMembersBtn" type="button" class="btn btn-ghost btn-sm">Refresh Data</button>
+            <div class="action-stack">
+              <button id="toggleAllAccountsBtn" type="button" class="btn btn-ghost btn-sm">Buka Semua Detail Akun</button>
+              <button id="refreshMembersBtn" type="button" class="btn btn-ghost btn-sm">Refresh Data</button>
+            </div>
+          </div>
+
+          <div class="member-filter-bar">
+            <div>
+              <label class="field-label" for="memberSearchInput">Cari Member Aktif (Email / Email Akun / IB / Discord ID / No. Telp / ID Trading)</label>
+              <input
+                type="text"
+                id="memberSearchInput"
+                class="field"
+                placeholder="Ketik email, email IB, Discord ID, no. telepon, atau login trading...">
+            </div>
+
+            <div>
+              <label class="field-label" for="memberTypeFilterSelect">Filter Tipe Member</label>
+              <select id="memberTypeFilterSelect" class="field">
+                <option value="all">Semua Tipe (Asli &amp; Titipan)</option>
+                <option value="asli">Member Asli</option>
+                <option value="titipan">Member Titipan</option>
+              </select>
+            </div>
+
+            <div>
+              <button id="resetMemberFiltersBtn" type="button" class="btn btn-ghost btn-sm">Reset</button>
+            </div>
           </div>
 
           <div class="overflow-x">
             <table class="admin-table">
               <thead>
                 <tr>
-                  <th>ID</th>
-                  <th>Email</th>
-                  <th>No. Telepon</th>
-                  <th>ID Trading Account</th>
+                  <th>Member (Email &amp; Kontak)</th>
+                  <th>Tipe</th>
+                  <th>Akun Trading Terpantau</th>
                   <th>Discord ID</th>
-                  <th>Tanggal Verifikasi</th>
+                  <th>Aktivitas Terakhir</th>
+                  <th>Terdaftar</th>
                   <th>Aksi</th>
                 </tr>
               </thead>
@@ -400,6 +654,7 @@
                   <th>Waktu</th>
                   <th>Jenis</th>
                   <th>Alasan Pencabutan</th>
+                  <th>Tipe</th>
                   <th>Email</th>
                   <th>No. Telepon</th>
                   <th>ID Trading</th>
@@ -410,7 +665,7 @@
               </thead>
               <tbody id="logsTableBody">
                 <tr>
-                  <td colspan="9" class="muted text-center">Memuat log aktivitas...</td>
+                  <td colspan="10" class="muted text-center">Memuat log aktivitas...</td>
                 </tr>
               </tbody>
             </table>
@@ -430,6 +685,7 @@
 
       <div class="modal-summary">
         <div><span class="text-dim">Email:</span> <strong id="modalTargetEmail" class="mono">-</strong></div>
+        <div><span class="text-dim">Tipe:</span> <span id="modalTargetType" class="mono">-</span></div>
         <div><span class="text-dim">ID Trading:</span> <span id="modalTargetTradingId" class="mono">-</span></div>
         <div><span class="text-dim">Discord ID:</span> <span id="modalTargetDiscordId" class="mono">-</span></div>
       </div>

@@ -4,13 +4,12 @@ const VALID_EVENT_TYPES = new Set(['joined', 'revoked', 'recovered']);
 const VALID_REVOCATION_REASONS = new Set(['none', 'admin_manual', 'system_inactive_14d']);
 const DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
 
+const SELECT_COLS = `id, action, event_type, revocation_reason, email, phone_number, trading_account_id,
+  member_type, discord_id, description, ip_address, is_recovered, recovered_at, created_at`;
+
 async function findById(id) {
   const [rows] = await pool.query(
-    `SELECT id, action, event_type, revocation_reason, email, phone_number, trading_account_id,
-            discord_id, description, ip_address, is_recovered, recovered_at, created_at
-     FROM tb_vip_audit_logs
-     WHERE id = ?
-     LIMIT 1`,
+    `SELECT ${SELECT_COLS} FROM tb_vip_audit_logs WHERE id = ? LIMIT 1`,
     [id]
   );
   return rows[0] || null;
@@ -60,8 +59,7 @@ async function searchLogs({ search = '', eventType = 'all', revocationReason = '
   const safeLimit = Math.min(Math.max(1, parseInt(limit, 10) || 250), 500);
 
   const [rows] = await pool.query(
-    `SELECT id, action, event_type, revocation_reason, email, phone_number, trading_account_id,
-            discord_id, description, ip_address, is_recovered, recovered_at, created_at
+    `SELECT ${SELECT_COLS}
      FROM tb_vip_audit_logs
      ${whereClause}
      ORDER BY id DESC
