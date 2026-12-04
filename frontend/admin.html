@@ -18,9 +18,10 @@
 
   <style>
     .admin-shell {
-      max-width: 1320px;
-      margin: 0 auto;
-      padding: 26px 20px 64px;
+      width: 100%;
+      max-width: none;
+      margin: 0;
+      padding: 18px 20px 48px;
       min-height: 100vh;
     }
 
@@ -234,26 +235,38 @@
     .admin-table {
       width: 100%;
       border-collapse: collapse;
-      font-size: 13px;
+      font-size: 12.5px;
       text-align: left;
+      table-layout: auto;
     }
 
     .admin-table th {
-      padding: 10px 12px;
+      padding: 10px 9px;
       font-family: var(--font-mono);
-      font-size: 11px;
+      font-size: 10.5px;
       text-transform: uppercase;
-      letter-spacing: 0.06em;
+      letter-spacing: 0.05em;
       color: var(--gold-bright);
       border-bottom: 1px solid rgba(201, 162, 39, 0.28);
-      white-space: nowrap;
     }
 
     .admin-table td {
-      padding: 11px 12px;
+      padding: 10px 9px;
       border-bottom: 1px solid rgba(201, 162, 39, 0.12);
       color: var(--text);
       vertical-align: top;
+      overflow-wrap: anywhere;
+      word-break: break-word;
+    }
+
+    .table-fluid-wrap {
+      width: 100%;
+    }
+
+    @media (max-width: 1023px) {
+      .table-fluid-wrap {
+        overflow-x: auto;
+      }
     }
 
     .admin-table tbody tr:hover {
@@ -382,7 +395,7 @@
     }
 
     .desc-cell {
-      max-width: 280px;
+      min-width: 220px;
       font-size: 12px;
       color: var(--text-muted);
       line-height: 1.45;
@@ -538,77 +551,16 @@
         <div class="gold-rule mb-4"></div>
 
         <div class="tab-bar" role="tablist">
-          <button id="tabBtnMembers" type="button" class="tab-btn active" role="tab" aria-selected="true">
-            Data Member VIP
-          </button>
-          <button id="tabBtnLogs" type="button" class="tab-btn" role="tab" aria-selected="false">
+          <button id="tabBtnLogs" type="button" class="tab-btn active" role="tab" aria-selected="true">
             Log &amp; Riwayat
+          </button>
+          <button id="tabBtnMembers" type="button" class="tab-btn" role="tab" aria-selected="false">
+            Data Member VIP
           </button>
         </div>
 
-        <!-- TAB 1: Data Member VIP (tb_valetax_vip) -->
-        <section id="tabPanelMembers">
-          <div class="section-toolbar">
-            <div>
-              <h2 style="margin:0;font-size:1.15rem;">Member VIP Aktif (<span id="membersTotalCount">0</span>)</h2>
-              <p class="muted" style="margin:4px 0 0;">
-                Monitoring member asli &amp; titipan beserta detail afiliasi akun trading. Klik Detail Akun untuk melihat rincian tiap akun.
-              </p>
-            </div>
-            <div class="action-stack">
-              <button id="toggleAllAccountsBtn" type="button" class="btn btn-ghost btn-sm">Buka Semua Detail Akun</button>
-              <button id="refreshMembersBtn" type="button" class="btn btn-ghost btn-sm">Refresh Data</button>
-            </div>
-          </div>
-
-          <div class="member-filter-bar">
-            <div>
-              <label class="field-label" for="memberSearchInput">Cari Member Aktif (Email / Email Akun / IB / Discord ID / No. Telp / ID Trading)</label>
-              <input
-                type="text"
-                id="memberSearchInput"
-                class="field"
-                placeholder="Ketik email, email IB, Discord ID, no. telepon, atau login trading...">
-            </div>
-
-            <div>
-              <label class="field-label" for="memberTypeFilterSelect">Filter Tipe Member</label>
-              <select id="memberTypeFilterSelect" class="field">
-                <option value="all">Semua Tipe (Asli &amp; Titipan)</option>
-                <option value="asli">Member Asli</option>
-                <option value="titipan">Member Titipan</option>
-              </select>
-            </div>
-
-            <div>
-              <button id="resetMemberFiltersBtn" type="button" class="btn btn-ghost btn-sm">Reset</button>
-            </div>
-          </div>
-
-          <div class="overflow-x">
-            <table class="admin-table">
-              <thead>
-                <tr>
-                  <th>Member (Email &amp; Kontak)</th>
-                  <th>Tipe</th>
-                  <th>Akun Trading Terpantau</th>
-                  <th>Discord ID</th>
-                  <th>Aktivitas Terakhir</th>
-                  <th>Terdaftar</th>
-                  <th>Aksi</th>
-                </tr>
-              </thead>
-              <tbody id="membersTableBody">
-                <tr>
-                  <td colspan="7" class="muted text-center">Memuat data member VIP...</td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        </section>
-
-        <!-- TAB 2: Log & Riwayat (tb_vip_audit_logs) -->
-        <section id="tabPanelLogs" class="hidden">
+        <!-- TAB 1: Log & Riwayat (tb_vip_audit_logs) -->
+        <section id="tabPanelLogs">
           <div class="section-toolbar">
             <div>
               <h2 style="margin:0;font-size:1.15rem;">Log &amp; Riwayat Aktivitas (<span id="logsTotalCount">0</span>)</h2>
@@ -677,7 +629,7 @@
             <button id="applyCustomDateBtn" type="button" class="btn btn-gold btn-sm">Terapkan</button>
           </div>
 
-          <div class="overflow-x">
+          <div class="table-fluid-wrap">
             <table class="admin-table">
               <thead>
                 <tr>
@@ -688,14 +640,73 @@
                   <th>Email</th>
                   <th>No. Telepon</th>
                   <th>ID Trading</th>
-                  <th>Discord ID</th>
                   <th>Keterangan</th>
                   <th>Aksi</th>
                 </tr>
               </thead>
               <tbody id="logsTableBody">
                 <tr>
-                  <td colspan="10" class="muted text-center">Memuat log aktivitas...</td>
+                  <td colspan="9" class="muted text-center">Memuat log aktivitas...</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- TAB 2: Data Member VIP (tb_valetax_vip) -->
+        <section id="tabPanelMembers" class="hidden">
+          <div class="section-toolbar">
+            <div>
+              <h2 style="margin:0;font-size:1.15rem;">Member VIP Aktif (<span id="membersTotalCount">0</span>)</h2>
+              <p class="muted" style="margin:4px 0 0;">
+                Monitoring member asli &amp; titipan beserta detail afiliasi akun trading. Klik Detail Akun untuk melihat rincian tiap akun.
+              </p>
+            </div>
+            <div class="action-stack">
+              <button id="toggleAllAccountsBtn" type="button" class="btn btn-ghost btn-sm">Buka Semua Detail Akun</button>
+              <button id="refreshMembersBtn" type="button" class="btn btn-ghost btn-sm">Refresh Data</button>
+            </div>
+          </div>
+
+          <div class="member-filter-bar">
+            <div>
+              <label class="field-label" for="memberSearchInput">Cari Member Aktif (Email / Email Akun / IB / Discord ID / No. Telp / ID Trading)</label>
+              <input
+                type="text"
+                id="memberSearchInput"
+                class="field"
+                placeholder="Ketik email, email IB, Discord ID, no. telepon, atau login trading...">
+            </div>
+
+            <div>
+              <label class="field-label" for="memberTypeFilterSelect">Filter Tipe Member</label>
+              <select id="memberTypeFilterSelect" class="field">
+                <option value="all">Semua Tipe (Asli &amp; Titipan)</option>
+                <option value="asli">Member Asli</option>
+                <option value="titipan">Member Titipan</option>
+              </select>
+            </div>
+
+            <div>
+              <button id="resetMemberFiltersBtn" type="button" class="btn btn-ghost btn-sm">Reset</button>
+            </div>
+          </div>
+
+          <div class="table-fluid-wrap">
+            <table class="admin-table">
+              <thead>
+                <tr>
+                  <th>Member (Email &amp; Kontak)</th>
+                  <th>Tipe</th>
+                  <th>Akun Trading Terpantau</th>
+                  <th>Aktivitas Terakhir</th>
+                  <th>Terdaftar</th>
+                  <th>Aksi</th>
+                </tr>
+              </thead>
+              <tbody id="membersTableBody">
+                <tr>
+                  <td colspan="6" class="muted text-center">Memuat data member VIP...</td>
                 </tr>
               </tbody>
             </table>

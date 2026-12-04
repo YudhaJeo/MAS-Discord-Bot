@@ -262,7 +262,7 @@
     detailTr.className = 'account-detail-row';
 
     const detailTd = document.createElement('td');
-    detailTd.colSpan = 7;
+    detailTd.colSpan = 6;
 
     const wrap = document.createElement('div');
     wrap.className = 'account-detail-wrap';
@@ -517,7 +517,7 @@
 
     membersTotalCount.textContent = String(filtered.length);
     if (!filtered.length) {
-      setEmptyRow(membersTableBody, 7, 'Tidak ada member VIP yang cocok dengan filter.');
+      setEmptyRow(membersTableBody, 6, 'Tidak ada member VIP yang cocok dengan filter.');
       return;
     }
 
@@ -583,16 +583,13 @@
       accTd.appendChild(accList);
       tr.appendChild(accTd);
 
-      // Col 4: Discord ID
-      tr.appendChild(createCell(m.discord_id, 'mono'));
-
-      // Col 5: Last Activity
+      // Col 4: Last Activity
       tr.appendChild(renderActivityStatus(m));
 
-      // Col 6: Registered Date
+      // Col 5: Registered Date
       tr.appendChild(createCell(formatDateTime(m.created_at), 'mono'));
 
-      // Col 7: Action (Detail toggle + Delete)
+      // Col 6: Action (Detail toggle + Delete)
       const actionTd = document.createElement('td');
       const actionStack = document.createElement('div');
       actionStack.className = 'action-stack';
@@ -649,7 +646,7 @@
       renderFilteredMembers();
     } catch (err) {
       if (err.message !== 'ADMIN_UNAUTHORIZED') {
-        setEmptyRow(membersTableBody, 7, 'Gagal memuat data member VIP.');
+        setEmptyRow(membersTableBody, 6, 'Gagal memuat data member VIP.');
       }
     }
   }
@@ -732,7 +729,7 @@
   function renderLogs(logs) {
     logsTotalCount.textContent = String(logs.length);
     if (!logs.length) {
-      setEmptyRow(logsTableBody, 10, 'Tidak ada riwayat log yang sesuai dengan filter.');
+      setEmptyRow(logsTableBody, 9, 'Tidak ada riwayat log yang sesuai dengan filter.');
       return;
     }
 
@@ -761,7 +758,6 @@
       tr.appendChild(createCell(log.email, 'mono'));
       tr.appendChild(createCell(log.phone_number, 'mono'));
       tr.appendChild(createCell(log.trading_account_id, 'mono'));
-      tr.appendChild(createCell(log.discord_id, 'mono'));
       tr.appendChild(createCell(log.description, 'desc-cell'));
 
       const actionTd = document.createElement('td');
@@ -815,7 +811,7 @@
       renderLogs(data.logs || []);
     } catch (err) {
       if (err.message !== 'ADMIN_UNAUTHORIZED') {
-        setEmptyRow(logsTableBody, 10, 'Gagal memuat data log aktivitas.');
+        setEmptyRow(logsTableBody, 9, 'Gagal memuat data log aktivitas.');
       }
     }
   }
